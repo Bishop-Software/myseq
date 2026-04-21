@@ -102,6 +102,63 @@ INT_PTR CALLBACK	ServerDialog(HWND, UINT, WPARAM, LPARAM);
 INT_PTR CALLBACK	OffsetDialog(HWND, UINT, WPARAM, LPARAM);
 BOOL WINAPI CtrlHandler(DWORD dwCtrlType);
 
+// ---------------------------------------------------------------------------
+// Server-logic helpers — called by Win32 message handlers.
+// These functions own all server state changes; the callers own all UI updates.
+// ---------------------------------------------------------------------------
+
+// FD_CLOSE / connection-crash: closes client socket, resets status to Listening.
+static void ServerOnClientDisconnected()
+{
+	MySEQServerAppContext& app = g_appContext;
+	app.netServer.closeClientSocket();
+	app.runtime.server_status = 1;
+}
+
+// FD_ACCEPT: picks up the eqgame process if not already held, accepts the
+// incoming client, and updates status to Connected (2) or Listening (1).
+static void ServerOnClientAccepted()
+{
+	MySEQServerAppContext& app = g_appContext;
+	if (app.memReader.getCurrentPID() == 0)
+		app.memReader.openFirstProcess("eqgame", false);
+	app.netServer.closeClientSocket();
+	app.netServer.openClientSocket();
+	app.runtime.check_delay = 0;
+	app.runtime.server_status = (app.memReader.getCurrentPID() == 0) ? 1 : 2;
+}
+
+// FD_READ: drives the memory-reader validity check and processes the received
+// packet.  Returns true when the caller should close the client socket.
+static bool ServerOnDataReceived()
+{
+	MySEQServerAppContext& app = g_appContext;
+	if (app.memReader.isValid()) {
+		app.runtime.check_delay = 0;
+		app.runtime.server_status = 2;
+	} else {
+		app.runtime.server_status = 1;
+		app.runtime.check_delay = (app.runtime.check_delay + 1) % 10;
+		if (app.runtime.check_delay == 2)
+			app.memReader.openFirstProcess("eqgame", false);
+	}
+	return app.netServer.processReceivedData(&app.memReader);
+}
+
+// IDC_BUTTON2 (Reload Offsets): reloads ini/config, re-initialises the network
+// server, and reopens the listener socket.  Returns the new patch-date string
+// so the caller can push it to the dialog control.
+static const char* ServerReloadOffsets()
+{
+	MySEQServerAppContext& app = g_appContext;
+	app.iniReader.openFile(app.iniFile);
+	app.iniReader.openConfigFile(app.configIniFile);
+	app.netServer.init(&app.iniReader);
+	app.netServer.closeListenerSocket();
+	app.runtime.running = app.netServer.openListenerSocket(false);
+	return app.iniReader.patchDate.c_str();
+}
+
 void DoDebugLoop( void *dummy );
 
 // Services Functions
@@ -728,71 +785,48 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
                 case FD_CONNECT: //Connected OK
                     MessageBeep(MB_OK);
                     fprintf(stdout,"New Connection Established.\n");
-		  app.netServer.closeClientSocket();
-
+					app.netServer.closeClientSocket();
                 break;
                 
                 case FD_CLOSE: //Lost connection
                     MessageBeep(MB_ICONERROR);
-                    
-                    //Clean up
-					app.netServer.closeClientSocket();
-                    //WSACleanup();
-					app.runtime.server_status = 1;
+					ServerOnClientDisconnected();
 					if (h_MySEQServer) {
 						SetDlgItemText(h_MySEQServer, IDC_TEXT_STATUS, "Listening");
 						SetDlgItemText(h_MySEQServer, IDC_TEXT_ZONE, "");
 						SetDlgItemText(h_MySEQServer, IDC_TEXT_NAME, "");
 					}
-
-                    fprintf(stdout,"Connection to MySEQ Client Lost.\n");                
+                    fprintf(stdout,"Connection to MySEQ Client Lost.\n");
                 break;
                 
                 case FD_READ: //Incoming data to receive
-					if (app.memReader.isValid()) {
-						// we have a good eqgame.exe process
-						app.runtime.check_delay = 0;
-						app.runtime.server_status = 2;
-					} else {
-						app.runtime.server_status = 1;
-						app.runtime.check_delay = (app.runtime.check_delay + 1) % 10;
-						if (app.runtime.check_delay == 2) {
-							if (!app.memReader.openFirstProcess("eqgame", false)) {
-								if (h_MySEQServer) {
-									SetDlgItemText(h_MySEQServer, IDC_TEXT_ZONE, _T(""));
-									SetDlgItemText(h_MySEQServer, IDC_TEXT_NAME, _T(""));
-								}
-							}
-						}
+				{
+					bool eqWasValid = app.memReader.isValid();
+					bool disconnect = ServerOnDataReceived();
+					// if eqgame was just lost, clear the zone/name display
+					if (!eqWasValid && !app.memReader.isValid() && h_MySEQServer) {
+						SetDlgItemText(h_MySEQServer, IDC_TEXT_ZONE, _T(""));
+						SetDlgItemText(h_MySEQServer, IDC_TEXT_NAME, _T(""));
 					}
-					if(	app.netServer.processReceivedData(&app.memReader) == true)
+					if (disconnect)
 						app.netServer.closeClientSocket();
-                break;
-                
+                }
+				break;
+
                 case FD_ACCEPT: //Incoming Client Connection
                 {
                     MessageBeep(MB_OK);
-					if (app.memReader.getCurrentPID() == 0)
-						app.memReader.openFirstProcess("eqgame", false);
-					app.netServer.closeClientSocket();
-					app.netServer.openClientSocket();
-					if (app.memReader.getCurrentPID() == 0)
-						app.runtime.server_status = 1;
-					else
-						app.runtime.server_status = 2;
+					ServerOnClientAccepted();
 					if (h_MySEQServer) {
-						SetDlgItemText(h_MySEQServer, IDC_TEXT_STATUS, "Connected");
-						app.runtime.check_delay = 0;
+						SetDlgItemText(h_MySEQServer, IDC_TEXT_STATUS,
+							app.runtime.server_status == 2 ? "Connected" : "Listening");
 					}
-					
-
                 }
                 break;
 
 				case 658833440: // Connection crashed
 				{
-					app.netServer.closeClientSocket();
-					app.runtime.server_status = 1;
+					ServerOnClientDisconnected();
 					if (h_MySEQServer) {
 						SetDlgItemText(h_MySEQServer, IDC_TEXT_STATUS, "Listening");
 						SetDlgItemText(h_MySEQServer, IDC_TEXT_ZONE, "");
@@ -941,23 +975,13 @@ INT_PTR CALLBACK ServerDialog(HWND hDlg, UINT message, WPARAM wParam, LPARAM lPa
 						&piProcessInfo);
 				}
 			}
-			if (LOWORD(wParam) == IDC_BUTTON2) 
-			{
-				// reload offsets
-				app.iniReader.openFile(app.iniFile);
-				app.iniReader.openConfigFile(app.configIniFile);
-				app.netServer.init(&app.iniReader);
-
-				// close and reopen listener socket, in case port changed
-				app.netServer.closeListenerSocket();
-				app.runtime.running = app.netServer.openListenerSocket(false);
-
-				// update patch date in GUI
-				LPCSTR patchdate;
-				patchdate = app.iniReader.patchDate.c_str();
-				SetDlgItemText(h_MySEQServer, IDC_TEXT_PATCH, patchdate);
-			}
-			if (LOWORD(wParam) == IDC_BUTTON3) 
+		if (LOWORD(wParam) == IDC_BUTTON2)
+		{
+			// reload offsets
+			LPCSTR patchdate = ServerReloadOffsets();
+			SetDlgItemText(h_MySEQServer, IDC_TEXT_PATCH, patchdate);
+		}
+			if (LOWORD(wParam) == IDC_BUTTON3)
 			{
 				// list local IP Addresses
 				app.netServer.listIPAddresses();
@@ -1120,17 +1144,8 @@ INT_PTR CALLBACK OffsetDialog(HWND hDlg, UINT message, WPARAM wParam, LPARAM lPa
 			app.scanner.setExe(eqFileName);
 			if (app.scanner.ScanExecutable(hDlg, &app.iniReader, &app.netServer, true))
 			{
-				// reload offsets
-				app.iniReader.openFile(app.iniFile);
-				app.netServer.init(&app.iniReader);
-
-				// close and reopen listener socket, in case port changed
-				app.netServer.closeListenerSocket();
-				app.runtime.running = app.netServer.openListenerSocket(false);
-
-				// update patch date in GUI
-				LPCSTR patchdate;
-				patchdate = app.iniReader.patchDate.c_str();
+				// reload offsets and update patch date in GUI
+				LPCSTR patchdate = ServerReloadOffsets();
 				SetDlgItemText(h_MySEQServer, IDC_TEXT_PATCH, patchdate);
 				//EndDialog(hDlg, IDC_BUTTON2);
 			}
