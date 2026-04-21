@@ -66,7 +66,7 @@ public:
 
 	string offsetNames[(UINT)World::offset_types::OT_max];
 
-	char* rawBuffer{};
+	vector<char> rawBuffer;
 
 	worldBuffer_t tempWorldBuffer{};
 
@@ -106,7 +106,7 @@ public:
 
 	UINT getNetBufferSize()						{ return (UINT) World::worldList.size(); }
 
-	World::worldBuffer_t* getNetBufferStart()		{ return &World::worldList.front(); }
+	worldBuffer_t* getNetBufferStart()		{ return &World::worldList.front(); }
 
 	/* when you are done shipping all the data across the network, reset/clear the NetBuffers */
 

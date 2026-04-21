@@ -68,7 +68,7 @@ public:
 
 	string offsetNames[OT_max];
 
-	char* rawBuffer{};
+	vector<char> rawBuffer;
 
 	itemBuffer_t tempItemBuffer;
 

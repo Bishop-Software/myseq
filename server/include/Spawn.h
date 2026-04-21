@@ -86,7 +86,7 @@ public:
 
 	UINT largestOffset;
 
-	char* rawBuffer{};
+	vector<char> rawBuffer;
 
 	/*
 
