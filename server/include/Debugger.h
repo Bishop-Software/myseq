@@ -111,4 +111,10 @@ class Debugger
     Debugger();
 
     void enterDebugLoop(MemReaderInterface *mr_intf, IniReaderInterface *ir_intf);
+
+    // Parses and dispatches a single command line.
+    // Returns false when the "x" (exit) command is received.
+    bool dispatchCommand(const std::string &userInput,
+                         MemReaderInterface *mr_intf,
+                         IniReaderInterface *ir_intf);
 };

@@ -113,8 +113,8 @@ void IniReader::openFile(string _filename)
     if (patchDate.empty())
 
     {
-        ostrstream strm;
-        strm << "Error: IniReader: Invalid INI file " << filename << ends;
+        std::ostringstream strm;
+        strm << "Error: IniReader: Invalid INI file " << filename;
         throw Exception(EXCLEV_ERROR, strm.str());
     }
 

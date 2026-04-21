@@ -19,6 +19,7 @@
 #ifndef EQGAMESCANNER_H
 #define EQGAMESCANNER_H
 
+#include <cstdint>
 #include <string>
 
 #include <windows.h> // Provides "Windows Style" Type Definitions
@@ -41,7 +42,31 @@ class EQGameScanner
     void ScanSecondary(HWND hDlg, IniReaderInterface *ir_intf, NetworkServerInterface *net_intf);
 
   private:
-    bool compareData(PBYTE data, PBYTE byteMask, PCHAR charMask);
+    bool compareData(const uint8_t *data, PBYTE byteMask, PCHAR charMask);
+
+    // Descriptor for a primary (pointer) scan entry
+    struct PrimaryPatternEntry
+    {
+        const char *iniSection;   // ini section to read pattern/start/mask from
+        const char *iniWriteKey;  // key written under [Memory Offsets] on update
+        const char *outputLabel;  // label printed in result output
+        int         offsetType;   // NetworkServer::OT_* value for comparison
+    };
+
+    // Descriptor for a secondary (structure-offset) scan entry
+    struct SecondaryPatternEntry
+    {
+        const char *iniSection;  // ini section to read pattern/start/mask from
+        const char *outputLabel; // label printed in result output
+    };
+
+    bool runPrimaryScan(std::ostringstream &out, IniReaderInterface *ir_intf,
+                        NetworkServerInterface *net_intf, HWND hDlg,
+                        const PrimaryPatternEntry &entry, bool write_out,
+                        bool &reload);
+
+    void runSecondaryScan(std::ostringstream &out, IniReaderInterface *ir_intf,
+                          const SecondaryPatternEntry &entry, QWORD baseAddr);
 
   private:
     std::string executablePath;

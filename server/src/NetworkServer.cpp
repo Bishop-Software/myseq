@@ -88,10 +88,7 @@ bool NetworkServer::openListenerSocket(bool service)
     if (WSAStartup(MAKEWORD(1, 1), &wsa) != 0)
     {
         MessageBox(nullptr, "Error: NetworkServer: Failed to initialize Winsock.", "Failed to initialize Winsock", 0);
-        // ostrstream strm;
         return false;
-        // strm << "Error: NetworkServer: Failed to initialize Winsock." << ends ; \
-		// throw Exception(EXCLEV_ERROR, strm.str());
     }
     // Attempt to get a socket
     sockListener = socket(AF_INET, SOCK_STREAM, 0);
@@ -99,9 +96,6 @@ bool NetworkServer::openListenerSocket(bool service)
     {
         MessageBox(nullptr, "Error: NetworkServer: Error creating listener socket.", "Failed to create listener socket.", 0);
         return false;
-        //ostrstream strm;
-        //strm << "Error: NetworkServer: Error creating listener socket." << ends ; \
-		//throw Exception(EXCLEV_ERROR, strm.str());
     }
 
     // Fill out the sockaddr structure with typical values
@@ -132,9 +126,6 @@ bool NetworkServer::openListenerSocket(bool service)
         {
             MessageBox(nullptr, "Error: NetworkServer: Listen request failed.", "Listen request failed", 0);
             return false;
-            //ostrstream strm;
-            //strm << "Error: NetworkServer: Listen request failed with code " << dec << WSAGetLastError() << ends ;
-            //throw Exception(EXCLEV_ERROR, strm.str());
         }
     }
     else
@@ -144,9 +135,6 @@ bool NetworkServer::openListenerSocket(bool service)
         {
             MessageBox(nullptr, "Error: NetworkServer: Listen request failed.", "Listen request failed", 0);
             return false;
-            //ostrstream strm;
-            //strm << "Error: NetworkServer: Listen request failed with code " << dec << WSAGetLastError() << ends ;
-            //throw Exception(EXCLEV_ERROR, strm.str());
         }
         //Switch to Non-Blocking mode
         WSAAsyncSelect(sockListener, hwnd, 1045, FD_READ | FD_CONNECT | FD_CLOSE | FD_ACCEPT);
@@ -265,8 +253,8 @@ void NetworkServer::openClientSocket()
     if (sockClient == INVALID_SOCKET)
     {
         MessageBox(nullptr, "Error: NetworkServer: Error with connection request.", "Error with connection request", 0);
-        ostrstream strm;
-        strm << "Error: NetworkServer: Error with connection request 0x" << dec << WSAGetLastError() << ends;
+        std::ostringstream strm;
+        strm << "Error: NetworkServer: Error with connection request 0x" << dec << WSAGetLastError();
         throw Exception(EXCLEV_ERROR, strm.str());
     }
     zoneName = "StartUp";
@@ -805,5 +793,4 @@ void NetworkServer::flushNetBuffer(int numSpawns, int numItems)
         spawnParser.clearNetBuffer();
     }
 }
-
 

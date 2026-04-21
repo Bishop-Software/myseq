@@ -11,11 +11,9 @@
 // Windows Header Files:
 #include <windows.h>
 
-// C RunTime Header Files
-#include <stdio.h>
-#include <stdlib.h>
-#include <malloc.h>
-#include <memory.h>
+// C++ runtime headers (prefer C++ spellings over the legacy C headers).
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
 #include <tchar.h>
 
-// TODO: reference additional headers your program requires here

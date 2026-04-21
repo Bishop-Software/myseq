@@ -17,6 +17,8 @@
  */
 #include "stdafx.h"
 #include <fstream>
+#include <vector>
+#include <cstdint>
 #include "EQGameScanner.h"
 #include "minwindef.h"
 
@@ -87,107 +89,91 @@ DWORD EQGameScanner::findEQPointerOffset(DWORD startAddress, std::size_t blockSi
     if (!file)
         return 0;
 
-    int typelen = 0;
-
-    typelen = (int)std::string(charMask).find_last_of("t") - (int)std::string(charMask).find_first_of("t") + 1;
-
+    // Determine the byte-width of the target value encoded in the mask ('t' characters).
+    const std::string maskStr(charMask);
+    const std::size_t tFirst = maskStr.find_first_of("t");
+    const std::size_t tLast  = maskStr.find_last_of("t");
+    int typelen = (tFirst != std::string::npos && tLast != std::string::npos)
+                      ? static_cast<int>(tLast - tFirst + 1)
+                      : 4;
     if (typelen < 1)
         typelen = 4;
 
-    // Setup our temporary storage variables
-    PBYTE buffer = new BYTE[blockSize];
-    DWORD matchAddr = 0;
-
-    // I like clean memory.
-    memset(buffer, 0, blockSize);
+    // RAII buffer — no manual new[]/delete[].
+    std::vector<uint8_t> buffer(blockSize, 0);
 
     // Move get pointer to the start of the block we want to search
-    // Then attempt to read blockSize to the buffer
+    // then attempt to read blockSize bytes into the buffer.
     file.seekg(startAddress, std::ios::beg);
-    file.read((char *)buffer, blockSize);
+    file.read(reinterpret_cast<char *>(buffer.data()), static_cast<std::streamsize>(blockSize));
+
+    // Helper lambda: read a value at a given index+offset in the buffer.
+    const std::size_t tOffset = (tFirst != std::string::npos) ? tFirst : 0u;
+    auto readValue = [&](std::size_t base) -> uint32_t {
+        const uint8_t *p = buffer.data() + base + tOffset;
+        if (typelen == 1)
+            return static_cast<uint32_t>(*p);
+        if (typelen == 2)
+        {
+            uint16_t w{};
+            std::memcpy(&w, p, sizeof(w));
+            return static_cast<uint32_t>(w);
+        }
+        uint32_t dw{};
+        std::memcpy(&dw, p, sizeof(dw));
+        return dw;
+    };
 
     // Search for a position that fits our masks in memory.
     // Thanks to dom1n1k for the piece of code this is based off of.
-    for (DWORD i = 0; i < blockSize; ++i)
+    DWORD matchAddr = 0;
+    for (DWORD i = 0; i < static_cast<DWORD>(blockSize); ++i)
     {
-        if (compareData(buffer + i, byteMask, charMask))
+        if (compareData(buffer.data() + i, byteMask, charMask))
         {
-            DWORD checkRet;
-            matchAddr = i;
-            if (typelen == 1)
+            const uint32_t checkRet = readValue(i);
+            if (checkRet < 536870912u)
             {
-                BYTE chechbyteRet = *reinterpret_cast<PBYTE>(buffer + matchAddr + std::string(charMask).find_first_of("t"));
-                checkRet = (DWORD)chechbyteRet;
-            }
-            else if (typelen == 2)
-            {
-                WORD checkwordRet = *reinterpret_cast<PWORD>(buffer + matchAddr + std::string(charMask).find_first_of("t"));
-                checkRet = (DWORD)checkwordRet;
-            }
-            else
-            {
-                checkRet = *reinterpret_cast<PDWORD>(buffer + matchAddr + std::string(charMask).find_first_of("t"));
-            }
-            //DWORD checkRet = *reinterpret_cast<PDWORD>(buffer + matchAddr + std::string(charMask).find_first_of("t"));
-            if (checkRet < 536870912)
+                matchAddr = i;
                 break;
-            else
-                matchAddr = 0;
+            }
         }
     }
 
-    // If we didn't find a match, return 0
     if (matchAddr == 0)
         return 0;
 
-    DWORD nRet;
-
-    // Find where our target address we're searching for is stored, and return its value.
-    if (typelen == 1)
-    {
-        BYTE cRet = *reinterpret_cast<PBYTE>(buffer + matchAddr + std::string(charMask).find_first_of("t"));
-        nRet = (DWORD)cRet;
-    }
-    else if (typelen == 2)
-    {
-        WORD wRet = *reinterpret_cast<PWORD>(buffer + matchAddr + std::string(charMask).find_first_of("t"));
-        nRet = (DWORD)wRet;
-    }
-    else
-    {
-        nRet = *reinterpret_cast<PDWORD>(buffer + matchAddr + std::string(charMask).find_first_of("t"));
-    }
-    delete[] buffer;
-
-    return nRet;
+    return static_cast<DWORD>(readValue(matchAddr));
 }
 
 DWORD EQGameScanner::findEQStructureOffset(DWORD startAddress, std::size_t blockSize, const PBYTE byteMask, const PCHAR charMask, const QWORD baseEQPointerAddress)
 {
     DWORD nRet = 0;
 
-    if (strlen(charMask) == 0)
+    const std::size_t maskLen = strlen(charMask);
+    if (maskLen == 0)
         return nRet;
 
     // Create a new, editable, copy of byteMask.
-    PBYTE newByteMask = new BYTE[strlen(charMask)];
-    memcpy(newByteMask, byteMask, strlen(charMask));
+    std::vector<uint8_t> newByteMask(byteMask, byteMask + maskLen);
 
     // Replace the EQPointer in our byteMask with the EQPointer given as an argument.
     // The location of the EQPointer is denoted by the letter o in our character mask.
-    // Currently we require and always assume that the EQPointer is 4 bytes.
-    PQWORD valueToChange = reinterpret_cast<PQWORD>(newByteMask + std::string(reinterpret_cast<const PCHAR>(charMask)).find_first_of("o"));
-    *valueToChange = baseEQPointerAddress;
+    const std::size_t oPos = std::string(charMask).find_first_of("o");
+    if (oPos != std::string::npos)
+    {
+        PQWORD valueToChange = reinterpret_cast<PQWORD>(newByteMask.data() + oPos);
+        *valueToChange = baseEQPointerAddress;
+    }
 
     // Use the updated byteMask to locate the EQStructureOffset
-    nRet = findEQPointerOffset(startAddress, blockSize, newByteMask, charMask);
-    delete[] newByteMask;
+    nRet = findEQPointerOffset(startAddress, blockSize, newByteMask.data(), charMask);
 
     return nRet;
 }
 
 // Thanks to dom1n1k for the piece of code this is based off of.
-bool EQGameScanner::compareData(PBYTE data, PBYTE byteMask, PCHAR charMask)
+bool EQGameScanner::compareData(const uint8_t *data, PBYTE byteMask, PCHAR charMask)
 {
     for (; *charMask; ++charMask, ++data, ++byteMask)
     {
@@ -197,18 +183,70 @@ bool EQGameScanner::compareData(PBYTE data, PBYTE byteMask, PCHAR charMask)
     return (*charMask) == '\0';
 }
 
+// ---------------------------------------------------------------------------
+// Helper: run one primary (pointer) scan, append results to out.
+// Returns true if the ini file was updated (reload needed).
+// ---------------------------------------------------------------------------
+bool EQGameScanner::runPrimaryScan(std::ostringstream &out,
+                                   IniReaderInterface *ir_intf,
+                                   NetworkServerInterface *net_intf,
+                                   HWND hDlg,
+                                   const PrimaryPatternEntry &entry,
+                                   bool write_out,
+                                   bool &reload)
+{
+    QWORD mystart   = (QWORD)ir_intf->readIntegerEntry(entry.iniSection, "Start", true);
+    string mypattern = ir_intf->readEscapeStrings(entry.iniSection, "Pattern");
+    string mymask    = ir_intf->readStringEntry(entry.iniSection, "Mask", true);
+
+    DWORD matchAddr = findEQPointerOffset(static_cast<DWORD>(mystart), 0x100000,
+                                          (PBYTE)mypattern.c_str(), (PCHAR)mymask.c_str());
+
+    out << entry.outputLabel << "=0x" << std::hex << matchAddr;
+
+    if (matchAddr != 0)
+    {
+        if (matchAddr == net_intf->current_offset(entry.offsetType))
+        {
+            out << " # Match\r\n";
+        }
+        else if (write_out)
+        {
+            std::string strout("0x");
+            std::stringstream strm;
+            strm << std::hex << matchAddr;
+            strout.append(strm.str());
+                if (ir_intf->writeStringEntry("Memory Offsets", entry.iniWriteKey, strout))
+            {
+                reload = true;
+                out << " # Written to ini file\r\n";
+            }
+            else
+            {
+                out << " # Found - Write failed\r\n";
+            }
+        }
+        else
+        {
+            out << " # Does not match ini file.\r\n";
+            EnableWindow(GetDlgItem(hDlg, IDC_BUTTON2), TRUE);
+        }
+    }
+    else
+    {
+        out << " #Not Found\r\n";
+    }
+    return reload;
+}
+
 bool EQGameScanner::ScanExecutable(HWND hDlg, IniReaderInterface *ir_intf, NetworkServerInterface *net_intf, bool write_out)
 {
-
     if (!executableExists())
     {
         SetDlgItemText(hDlg, IDC_EDIT2, "Error: Could not locate the specified executable file.");
         return false;
     }
     bool reload = false;
-
-    // We'll use this for comparisons
-    DWORD matchAddr = 0;
 
     std::ostringstream findResults;
     std::ostringstream outputStream;
@@ -221,9 +259,6 @@ bool EQGameScanner::ScanExecutable(HWND hDlg, IniReaderInterface *ir_intf, Netwo
         SYSTEMTIME st;
         FileTimeToSystemTime(&ftLastMod, &st);
         GetDateFormat(LOCALE_USER_DEFAULT, DATE_SHORTDATE, &st, nullptr, szFileDate, 255);
-        string::size_type index = executablePath.find_last_of("\\/");
-        string myfilename = executablePath.substr(index + 1, executablePath.size()).c_str();
-        //findResults << myfilename.c_str() << " Modified=" << szFileDate << "\r\n";
         if (write_out)
             ir_intf->writeStringEntry("File Info", "PatchDate", szFileDate);
         outputStream << "[File Info]\r\n";
@@ -233,286 +268,20 @@ bool EQGameScanner::ScanExecutable(HWND hDlg, IniReaderInterface *ir_intf, Netwo
         outputStream << "Port=" << ini_port << "\r\n\r\n";
     }
 
-    outputStream << "[Memory Offsets]" << "\r\n";
+    outputStream << "[Memory Offsets]\r\n";
 
-    // ZoneAddr Neighborhood: 0x4800
-    QWORD mystart;
-    string mypattern;
-    string mymask;
-    QWORD mystart2 = ir_intf->readIntegerEntry("ZoneAddr", "Start", true);
+    // Table of all primary pointer scans
+    static const PrimaryPatternEntry kPrimaryScans[] = {
+        { "ZoneAddr",       "ZoneAddr",       "ZoneAddr",       (int)NetworkServer::OT_zonename  },
+        { "SpawnHeaderAddr","SpawnHeaderAddr", "SpawnHeaderAddr",(int)NetworkServer::OT_spawnlist },
+        { "CharInfo",       "CharInfo",        "CharInfo",       (int)NetworkServer::OT_self      },
+        { "ItemsAddr",      "ItemsAddr",       "ItemsAddr",      (int)NetworkServer::OT_ground    },
+        { "TargetAddr",     "TargetAddr",      "TargetAddr",     (int)NetworkServer::OT_target    },
+        { "WorldAddr",      "WorldAddr",       "WorldAddr",      (int)NetworkServer::OT_world     },
+    };
 
-    mystart = (QWORD)ir_intf->readIntegerEntry("ZoneAddr", "Start", true);
-    mypattern = ir_intf->readEscapeStrings("ZoneAddr", "Pattern");
-    mymask = ir_intf->readStringEntry("ZoneAddr", "Mask", true);
-
-    matchAddr = findEQPointerOffset(mystart, 0x100000, (PBYTE)mypattern.c_str(), (PCHAR)mymask.c_str());
-
-    outputStream << "ZoneAddr=0x" << std::hex << matchAddr;
-
-    if (matchAddr != 0)
-    {
-        if (matchAddr == net_intf->current_offset((int)NetworkServer::OT_zonename))
-        {
-            outputStream << " # Match\r\n";
-        }
-        else
-        {
-            if (write_out)
-            {
-                std::string strout("0x");
-                std::stringstream strm;
-                strm << std::hex << matchAddr;
-                strout.append(strm.str());
-                if (ir_intf->writeStringEntry("Memory Offsets", "ZoneAddr", strout.c_str()))
-                {
-                    reload = true;
-                    outputStream << " # Written to ini file\r\n";
-                }
-
-                else
-                {
-                    outputStream << " # Found - Write failed\r\n";
-                }
-            }
-            else
-            {
-                outputStream << " # Does not match ini file.\r\n";
-                EnableWindow(GetDlgItem(hDlg, IDC_BUTTON2), TRUE);
-            }
-        }
-    }
-    else
-    {
-        outputStream << " #Not Found\r\n";
-    }
-
-    mystart = (DWORD)ir_intf->readIntegerEntry("SpawnHeaderAddr", "Start", true);
-    mypattern = ir_intf->readEscapeStrings("SpawnHeaderAddr", "Pattern");
-    mymask = ir_intf->readStringEntry("SpawnHeaderAddr", "Mask", true);
-
-    // SpawnHeaderAddr Neighborhood: 0x4500
-    matchAddr = findEQPointerOffset(mystart, 0x100000, (PBYTE)mypattern.c_str(), (PCHAR)mymask.c_str());
-
-    outputStream << "SpawnHeaderAddr=0x" << std::hex << matchAddr;
-
-    if (matchAddr != 0)
-    {
-        if (matchAddr == net_intf->current_offset((int)NetworkServer::OT_spawnlist))
-        {
-            outputStream << " # Match\r\n";
-        }
-        else
-        {
-            if (write_out)
-            {
-                std::string strout("0x");
-                std::stringstream strm;
-                strm << std::hex << matchAddr;
-                strout.append(strm.str());
-                if (ir_intf->writeStringEntry("Memory Offsets", "SpawnHeaderAddr", strout.c_str()))
-                {
-                    reload = true;
-                    outputStream << " # Written to ini file\r\n";
-                }
-
-                else
-                {
-                    outputStream << " # Found - Write failed\r\n";
-                }
-            }
-            else
-            {
-                outputStream << " # Does not match ini file.\r\n";
-                EnableWindow(GetDlgItem(hDlg, IDC_BUTTON2), TRUE);
-            }
-        }
-    }
-    else
-    {
-        outputStream << " #Not Found\r\n";
-    }
-
-    mystart = (DWORD)ir_intf->readIntegerEntry("CharInfo", "Start", true);
-    mypattern = ir_intf->readEscapeStrings("CharInfo", "Pattern");
-    mymask = ir_intf->readStringEntry("CharInfo", "Mask", true);
-
-    // CharInfo
-    matchAddr = findEQPointerOffset(mystart, 0x100000, (PBYTE)mypattern.c_str(), (PCHAR)mymask.c_str());
-    outputStream << "CharInfo=0x" << std::hex << matchAddr;
-
-    if (matchAddr != 0)
-    {
-        if (matchAddr == net_intf->current_offset((int)NetworkServer::OT_self))
-        {
-            outputStream << " # Match\r\n";
-        }
-        else
-        {
-            if (write_out)
-            {
-                std::string strout("0x");
-                std::stringstream strm;
-                strm << std::hex << matchAddr;
-                strout.append(strm.str());
-                if (ir_intf->writeStringEntry("Memory Offsets", "CharInfo", strout.c_str()))
-                {
-                    reload = true;
-                    outputStream << " # Written to ini file\r\n";
-                }
-
-                else
-                {
-                    outputStream << " # Found - Write failed\r\n";
-                }
-            }
-            else
-            {
-                outputStream << " # Does not match ini file.\r\n";
-                EnableWindow(GetDlgItem(hDlg, IDC_BUTTON2), TRUE);
-            }
-        }
-    }
-    else
-    {
-        outputStream << " #Not Found\r\n";
-    }
-
-    mystart = (DWORD)ir_intf->readIntegerEntry("ItemsAddr", "Start", true);
-    mypattern = ir_intf->readEscapeStrings("ItemsAddr", "Pattern");
-    mymask = ir_intf->readStringEntry("ItemsAddr", "Mask", true);
-
-    // ItemsAddr Neighborhood: 0x4b00
-    matchAddr = findEQPointerOffset(mystart, 0x100000, (PBYTE)mypattern.c_str(), (PCHAR)mymask.c_str());
-    outputStream << "ItemsAddr=0x" << std::hex << matchAddr;
-
-    if (matchAddr != 0)
-    {
-        if (matchAddr == net_intf->current_offset((int)NetworkServer::OT_ground))
-        {
-            outputStream << " # Match\r\n";
-        }
-        else
-        {
-            if (write_out)
-            {
-                std::string strout("0x");
-                std::stringstream strm;
-                strm << std::hex << matchAddr;
-                strout.append(strm.str());
-                if (ir_intf->writeStringEntry("Memory Offsets", "ItemsAddr", strout.c_str()))
-                {
-                    reload = true;
-                    outputStream << " # Written to ini file\r\n";
-                }
-
-                else
-                {
-                    outputStream << " # Found - Write failed\r\n";
-                }
-            }
-            else
-            {
-                outputStream << " # Does not match ini file.\r\n";
-                EnableWindow(GetDlgItem(hDlg, IDC_BUTTON2), TRUE);
-            }
-        }
-    }
-    else
-    {
-        outputStream << " #Not Found\r\n";
-    }
-
-    mystart = (DWORD)ir_intf->readIntegerEntry("TargetAddr", "Start", true);
-    mypattern = ir_intf->readEscapeStrings("TargetAddr", "Pattern");
-    mymask = ir_intf->readStringEntry("TargetAddr", "Mask", true);
-
-    // TargetAddr Neighboorhood: 0x6300
-    matchAddr = findEQPointerOffset(mystart, 0x100000, (PBYTE)mypattern.c_str(), (PCHAR)mymask.c_str());
-    outputStream << "TargetAddr=0x" << std::hex << matchAddr;
-
-    if (matchAddr != 0)
-    {
-        if (matchAddr == net_intf->current_offset((int)NetworkServer::OT_target))
-        {
-            outputStream << " # Match\r\n";
-        }
-        else
-        {
-            if (write_out)
-            {
-                std::string strout("0x");
-                std::stringstream strm;
-                strm << std::hex << matchAddr;
-                strout.append(strm.str());
-                if (ir_intf->writeStringEntry("Memory Offsets", "TargetAddr", strout.c_str()))
-                {
-                    reload = true;
-                    outputStream << " # Written to ini file\r\n";
-                }
-
-                else
-                {
-                    outputStream << " # Found - Write failed\r\n";
-                }
-            }
-            else
-            {
-                outputStream << " # Does not match ini file.\r\n";
-                EnableWindow(GetDlgItem(hDlg, IDC_BUTTON2), TRUE);
-            }
-        }
-    }
-    else
-    {
-        outputStream << " #Not Found\r\n";
-    }
-
-    mystart = (DWORD)ir_intf->readIntegerEntry("WorldAddr", "Start", true);
-    mypattern = ir_intf->readEscapeStrings("WorldAddr", "Pattern");
-    mymask = ir_intf->readStringEntry("WorldAddr", "Mask", true);
-
-    // WorldAddr Neighboorhood: 0x6300
-    matchAddr = findEQPointerOffset(mystart, 0x100000, (PBYTE)mypattern.c_str(), (PCHAR)mymask.c_str());
-    outputStream << "WorldAddr=0x" << std::hex << matchAddr;
-
-    if (matchAddr != 0)
-    {
-        if (matchAddr == net_intf->current_offset((int)NetworkServer::OT_world))
-        {
-            outputStream << " # Match\r\n";
-        }
-        else
-        {
-            if (write_out)
-            {
-                std::string strout("0x");
-                std::stringstream strm;
-                strm << std::hex << matchAddr;
-                strout.append(strm.str());
-                if (ir_intf->writeStringEntry("Memory Offsets", "WorldAddr", strout.c_str()))
-                {
-                    reload = true;
-                    outputStream << " # Written to ini file\r\n";
-                }
-
-                else
-                {
-                    outputStream << " # Found - Write failed\r\n";
-                }
-            }
-            else
-            {
-                outputStream << " # Does not match ini file.\r\n";
-                EnableWindow(GetDlgItem(hDlg, IDC_BUTTON2), TRUE);
-            }
-        }
-    }
-    else
-    {
-        outputStream << " #Not Found\r\n";
-    }
-
-    //findResults << "\r\n";
+    for (const auto &entry : kPrimaryScans)
+        runPrimaryScan(outputStream, ir_intf, net_intf, hDlg, entry, write_out, reload);
 
     std::string v = findResults.str() + outputStream.str();
     SetDlgItemText(hDlg, IDC_EDIT2, v.c_str());
@@ -520,17 +289,35 @@ bool EQGameScanner::ScanExecutable(HWND hDlg, IniReaderInterface *ir_intf, Netwo
     return reload;
 }
 
+// ---------------------------------------------------------------------------
+// Helper: run one secondary (structure-offset) scan, append results to out.
+// ---------------------------------------------------------------------------
+void EQGameScanner::runSecondaryScan(std::ostringstream &out,
+                                     IniReaderInterface *ir_intf,
+                                     const SecondaryPatternEntry &entry,
+                                     QWORD baseAddr)
+{
+    QWORD mystart    = (QWORD)ir_intf->readIntegerEntry(entry.iniSection, "Start", true);
+    string mypattern = ir_intf->readEscapeStrings(entry.iniSection, "Pattern");
+    string mymask    = ir_intf->readStringEntry(entry.iniSection, "Mask", true);
+
+    QWORD matchAddr = findEQStructureOffset(static_cast<DWORD>(mystart), 0x100000,
+                                            (PBYTE)mypattern.c_str(), (PCHAR)mymask.c_str(),
+                                            baseAddr);
+
+    out << entry.outputLabel << ":\r\n";
+    out << "| Match Found @ " << ((matchAddr == 0) ? "FALSE" : "TRUE") << "\r\n";
+    out << "| Offset -> 0x" << std::hex << matchAddr << "\r\n";
+    out << "\r\n";
+}
+
 void EQGameScanner::ScanSecondary(HWND hDlg, IniReaderInterface *ir_intf, NetworkServerInterface *net_intf)
 {
-
     if (!executableExists())
     {
         SetDlgItemText(hDlg, IDC_EDIT2, "Error: Could not locate the specified executable file.");
         return;
     }
-
-    // We'll use this for comparisons
-    QWORD matchAddr = 0;
 
     std::ostringstream findResults;
     std::ostringstream outputStream;
@@ -547,270 +334,48 @@ void EQGameScanner::ScanSecondary(HWND hDlg, IniReaderInterface *ir_intf, Networ
         string myfilename = executablePath.substr(index + 1, executablePath.size()).c_str();
         findResults << myfilename.c_str() << " Modified=" << szFileDate << "\r\n";
     }
-    EQPrimaryOffsets::CharInfo = net_intf->current_offset((int)NetworkServer::OT_self);
 
-    QWORD mystart;
-    string mypattern;
-    string mymask;
-
-    mystart = (QWORD)ir_intf->readIntegerEntry("CharInfo", "Start", true);
-    mypattern = ir_intf->readEscapeStrings("CharInfo", "Pattern");
-    mymask = ir_intf->readStringEntry("CharInfo", "Mask", true);
-
-    // CharInfo
-    matchAddr = findEQPointerOffset(mystart, 0x100000, (PBYTE)mypattern.c_str(), (PCHAR)mymask.c_str());
-
-    if (matchAddr != 0)
+    // Resolve base CharInfo address: prefer live pattern scan, fall back to ini.
+    QWORD charInfoBase;
     {
-        // If we match char info offset by pattern search use it
-        EQPrimaryOffsets::CharInfo = matchAddr;
+        QWORD mystart    = (QWORD)ir_intf->readIntegerEntry("CharInfo", "Start", true);
+        string mypattern = ir_intf->readEscapeStrings("CharInfo", "Pattern");
+        string mymask    = ir_intf->readStringEntry("CharInfo", "Mask", true);
+        DWORD scanned    = findEQPointerOffset(static_cast<DWORD>(mystart), 0x100000,
+                                               (PBYTE)mypattern.c_str(), (PCHAR)mymask.c_str());
+        charInfoBase = (scanned != 0) ? scanned : net_intf->current_offset((int)NetworkServer::OT_self);
     }
-    else
-    {
-        // Otherwise use what is in the myseqserver.ini file
-        EQPrimaryOffsets::CharInfo = net_intf->current_offset((int)NetworkServer::OT_self);
-    }
-    outputStream << "SpawnInfo Offsets" << "\r\n";
-    matchAddr = 0;
+    EQPrimaryOffsets::CharInfo = charInfoBase;
 
-    // SpawnInfo::NextOffset
-    mystart = (QWORD)ir_intf->readIntegerEntry("SpawnInfoNextOffset", "Start", true);
-    mypattern = ir_intf->readEscapeStrings("SpawnInfoNextOffset", "Pattern");
-    mymask = ir_intf->readStringEntry("SpawnInfoNextOffset", "Mask", true);
+    outputStream << "SpawnInfo Offsets\r\n";
 
-    matchAddr = findEQStructureOffset(mystart, 0x100000, (PBYTE)mypattern.c_str(), (PCHAR)mymask.c_str(), EQPrimaryOffsets::CharInfo);
+    // Table of all secondary structure-offset scans
+    static const SecondaryPatternEntry kSecondaryScans[] = {
+        { "SpawnInfoNextOffset",     "NextOffset"    },
+        { "SpawnInfoPrevOffset",     "PrevOffset"    },
+        { "SpawnInfoLastnameOffset", "LastnameOffset"},
+        { "SpawnInfoXOffset",        "XOffset"       },
+        { "SpawnInfoYOffset",        "YOffset"       },
+        { "SpawnInfoZOffset",        "ZOffset"       },
+        { "SpawnInfoSpeedOffset",    "SpeedOffset"   },
+        { "SpawnInfoHeadingOffset",  "HeadingOffset" },
+        { "SpawnInfoNameOffset",     "NameOffset"    },
+        { "SpawnInfoTypeOffset",     "TypeOffset"    },
+        { "SpawnInfoSpawnIDOffset",  "SpawnIDOffset" },
+        { "SpawnInfoOwnerIDOffset",  "OwnerIDOffset" },
+        { "SpawnInfoHideOffset",     "HideOffset"    },
+        { "SpawnInfoLevelOffset",    "LevelOffset"   },
+        { "SpawnInfoRaceOffset",     "RaceOffset"    },
+        { "SpawnInfoClassOffset",    "ClassOffset"   },
+        { "SpawnInfoPrimaryOffset",  "PrimaryOffset" },
+        { "SpawnInfoOffhandOffset",  "OffhandOffset" },
+    };
 
-    outputStream << "NextOffset" << ":" << "\r\n";
-    outputStream << "| Match Found @ " << ((matchAddr == 0) ? "FALSE" : "TRUE") << "\r\n";
-    outputStream << "| Offset -> 0x" << std::hex << matchAddr << "\r\n";
-    outputStream << "\r\n";
-
-    // SpawnInfo::PrevOffset
-    matchAddr = 0;
-    mystart = (DWORD)ir_intf->readIntegerEntry("SpawnInfoPrevOffset", "Start", true);
-    mypattern = ir_intf->readEscapeStrings("SpawnInfoPrevOffset", "Pattern");
-    mymask = ir_intf->readStringEntry("SpawnInfoPrevOffset", "Mask", true);
-
-    matchAddr = findEQStructureOffset(mystart, 0x100000, (PBYTE)mypattern.c_str(), (PCHAR)mymask.c_str(), EQPrimaryOffsets::CharInfo);
-
-    outputStream << "PrevOffset" << ":" << "\r\n";
-    outputStream << "| Match Found @ " << ((matchAddr == 0) ? "FALSE" : "TRUE") << "\r\n";
-    outputStream << "| Offset -> 0x" << std::hex << matchAddr << "\r\n";
-    outputStream << "\r\n";
-
-    // SpawnInfo::LastnameOffset
-    matchAddr = 0;
-    mystart = (DWORD)ir_intf->readIntegerEntry("SpawnInfoLastnameOffset", "Start", true);
-    mypattern = ir_intf->readEscapeStrings("SpawnInfoLastnameOffset", "Pattern");
-    mymask = ir_intf->readStringEntry("SpawnInfoLastnameOffset", "Mask", true);
-
-    matchAddr = findEQStructureOffset(mystart, 0x100000, (PBYTE)mypattern.c_str(), (PCHAR)mymask.c_str(), EQPrimaryOffsets::CharInfo);
-
-    outputStream << "LastnameOffset" << ":" << "\r\n";
-    outputStream << "| Match Found @ " << ((matchAddr == 0) ? "FALSE" : "TRUE") << "\r\n";
-    outputStream << "| Offset -> 0x" << std::hex << matchAddr << "\r\n";
-    outputStream << "\r\n";
-
-    // SpawnInfo::XOffset
-    matchAddr = 0;
-    mystart = (DWORD)ir_intf->readIntegerEntry("SpawnInfoXOffset", "Start", true);
-    mypattern = ir_intf->readEscapeStrings("SpawnInfoXOffset", "Pattern");
-    mymask = ir_intf->readStringEntry("SpawnInfoXOffset", "Mask", true);
-
-    matchAddr = findEQStructureOffset(mystart, 0x100000, (PBYTE)mypattern.c_str(), (PCHAR)mymask.c_str(), EQPrimaryOffsets::CharInfo);
-
-    outputStream << "XOffset" << ":" << "\r\n";
-    outputStream << "| Match Found @ " << ((matchAddr == 0) ? "FALSE" : "TRUE") << "\r\n";
-    outputStream << "| Offset -> 0x" << std::hex << matchAddr << "\r\n";
-    outputStream << "\r\n";
-
-    // SpawnInfo::YOffset
-    matchAddr = 0;
-    mystart = (DWORD)ir_intf->readIntegerEntry("SpawnInfoYOffset", "Start", true);
-    mypattern = ir_intf->readEscapeStrings("SpawnInfoYOffset", "Pattern");
-    mymask = ir_intf->readStringEntry("SpawnInfoYOffset", "Mask", true);
-
-    matchAddr = findEQStructureOffset(mystart, 0x100000, (PBYTE)mypattern.c_str(), (PCHAR)mymask.c_str(), EQPrimaryOffsets::CharInfo);
-
-    outputStream << "YOffset" << ":" << "\r\n";
-    outputStream << "| Match Found @ " << ((matchAddr == 0) ? "FALSE" : "TRUE") << "\r\n";
-    outputStream << "| Offset -> 0x" << std::hex << matchAddr << "\r\n";
-    outputStream << "\r\n";
-
-    // SpawnInfo::ZOffset
-    matchAddr = 0;
-    mystart = (DWORD)ir_intf->readIntegerEntry("SpawnInfoZOffset", "Start", true);
-    mypattern = ir_intf->readEscapeStrings("SpawnInfoZOffset", "Pattern");
-    mymask = ir_intf->readStringEntry("SpawnInfoZOffset", "Mask", true);
-
-    matchAddr = findEQStructureOffset(mystart, 0x100000, (PBYTE)mypattern.c_str(), (PCHAR)mymask.c_str(), EQPrimaryOffsets::CharInfo);
-
-    outputStream << "ZOffset" << ":" << "\r\n";
-    outputStream << "| Match Found @ " << ((matchAddr == 0) ? "FALSE" : "TRUE") << "\r\n";
-    outputStream << "| Offset -> 0x" << std::hex << matchAddr << "\r\n";
-    outputStream << "\r\n";
-
-    // SpawnInfo::SpeedOffset
-    matchAddr = 0;
-    mystart = (DWORD)ir_intf->readIntegerEntry("SpawnInfoSpeedOffset", "Start", true);
-    mypattern = ir_intf->readEscapeStrings("SpawnInfoSpeedOffset", "Pattern");
-    mymask = ir_intf->readStringEntry("SpawnInfoSpeedOffset", "Mask", true);
-
-    matchAddr = findEQStructureOffset(mystart, 0x100000, (PBYTE)mypattern.c_str(), (PCHAR)mymask.c_str(), EQPrimaryOffsets::CharInfo);
-
-    outputStream << "SpeedOffset" << ":" << "\r\n";
-    outputStream << "| Match Found @ " << ((matchAddr == 0) ? "FALSE" : "TRUE") << "\r\n";
-    outputStream << "| Offset -> 0x" << std::hex << matchAddr << "\r\n";
-    outputStream << "\r\n";
-
-    // SpawnInfo::HeadingOffset
-    matchAddr = 0;
-    mystart = (DWORD)ir_intf->readIntegerEntry("SpawnInfoHeadingOffset", "Start", true);
-    mypattern = ir_intf->readEscapeStrings("SpawnInfoHeadingOffset", "Pattern");
-    mymask = ir_intf->readStringEntry("SpawnInfoHeadingOffset", "Mask", true);
-
-    matchAddr = findEQStructureOffset(mystart, 0x100000, (PBYTE)mypattern.c_str(), (PCHAR)mymask.c_str(), EQPrimaryOffsets::CharInfo);
-
-    outputStream << "HeadingOffset" << ":" << "\r\n";
-    outputStream << "| Match Found @ " << ((matchAddr == 0) ? "FALSE" : "TRUE") << "\r\n";
-    outputStream << "| Offset -> 0x" << std::hex << matchAddr << "\r\n";
-    outputStream << "\r\n";
-
-    // SpawnInfo::NameOffset
-    matchAddr = 0;
-    mystart = (DWORD)ir_intf->readIntegerEntry("SpawnInfoNameOffset", "Start", true);
-    mypattern = ir_intf->readEscapeStrings("SpawnInfoNameOffset", "Pattern");
-    mymask = ir_intf->readStringEntry("SpawnInfoNameOffset", "Mask", true);
-
-    matchAddr = findEQStructureOffset(mystart, 0x100000, (PBYTE)mypattern.c_str(), (PCHAR)mymask.c_str(), EQPrimaryOffsets::CharInfo);
-
-    outputStream << "NameOffset" << ":" << "\r\n";
-    outputStream << "| Match Found @ " << ((matchAddr == 0) ? "FALSE" : "TRUE") << "\r\n";
-    outputStream << "| Offset -> 0x" << std::hex << matchAddr << "\r\n";
-    outputStream << "\r\n";
-
-    // SpawnInfo::TypeOffset
-    matchAddr = 0;
-    mystart = (DWORD)ir_intf->readIntegerEntry("SpawnInfoTypeOffset", "Start", true);
-    mypattern = ir_intf->readEscapeStrings("SpawnInfoTypeOffset", "Pattern");
-    mymask = ir_intf->readStringEntry("SpawnInfoTypeOffset", "Mask", true);
-
-    matchAddr = findEQStructureOffset(mystart, 0x100000, (PBYTE)mypattern.c_str(), (PCHAR)mymask.c_str(), EQPrimaryOffsets::CharInfo);
-
-    outputStream << "TypeOffset" << ":" << "\r\n";
-    outputStream << "| Match Found @ " << ((matchAddr == 0) ? "FALSE" : "TRUE") << "\r\n";
-    outputStream << "| Offset -> 0x" << std::hex << matchAddr << "\r\n";
-    outputStream << "\r\n";
-
-    // SpawnInfo::SpawnIDOffset
-    matchAddr = 0;
-    mystart = (DWORD)ir_intf->readIntegerEntry("SpawnInfoSpawnIDOffset", "Start", true);
-    mypattern = ir_intf->readEscapeStrings("SpawnInfoSpawnIDOffset", "Pattern");
-    mymask = ir_intf->readStringEntry("SpawnInfoSpawnIDOffset", "Mask", true);
-
-    matchAddr = findEQStructureOffset(mystart, 0x100000, (PBYTE)mypattern.c_str(), (PCHAR)mymask.c_str(), EQPrimaryOffsets::CharInfo);
-
-    outputStream << "SpawnIDOffset" << ":" << "\r\n";
-    outputStream << "| Match Found @ " << ((matchAddr == 0) ? "FALSE" : "TRUE") << "\r\n";
-    outputStream << "| Offset -> 0x" << std::hex << matchAddr << "\r\n";
-    outputStream << "\r\n";
-
-    // SpawnInfo::OwnerIDOffset
-    matchAddr = 0;
-    mystart = (DWORD)ir_intf->readIntegerEntry("SpawnInfoOwnerIDOffset", "Start", true);
-    mypattern = ir_intf->readEscapeStrings("SpawnInfoOwnerIDOffset", "Pattern");
-    mymask = ir_intf->readStringEntry("SpawnInfoOwnerIDOffset", "Mask", true);
-
-    matchAddr = findEQStructureOffset(mystart, 0x100000, (PBYTE)mypattern.c_str(), (PCHAR)mymask.c_str(), EQPrimaryOffsets::CharInfo);
-
-    outputStream << "OwnerIDOffset" << ":" << "\r\n";
-    outputStream << "| Match Found @ " << ((matchAddr == 0) ? "FALSE" : "TRUE") << "\r\n";
-    outputStream << "| Offset -> 0x" << std::hex << matchAddr << "\r\n";
-    outputStream << "\r\n";
-
-    // SpawnInfo::HideOffset
-    matchAddr = 0;
-    mystart = (DWORD)ir_intf->readIntegerEntry("SpawnInfoHideOffset", "Start", true);
-    mypattern = ir_intf->readEscapeStrings("SpawnInfoHideOffset", "Pattern");
-    mymask = ir_intf->readStringEntry("SpawnInfoHideOffset", "Mask", true);
-
-    matchAddr = findEQStructureOffset(mystart, 0x100000, (PBYTE)mypattern.c_str(), (PCHAR)mymask.c_str(), EQPrimaryOffsets::CharInfo);
-
-    outputStream << "HideOffset" << ":" << "\r\n";
-    outputStream << "| Match Found @ " << ((matchAddr == 0) ? "FALSE" : "TRUE") << "\r\n";
-    outputStream << "| Offset -> 0x" << std::hex << matchAddr << "\r\n";
-    outputStream << "\r\n";
-
-    // SpawnInfo::Prev
-    matchAddr = 0;
-    mystart = (DWORD)ir_intf->readIntegerEntry("SpawnInfoLevelOffset", "Start", true);
-    mypattern = ir_intf->readEscapeStrings("SpawnInfoLevelOffset", "Pattern");
-    mymask = ir_intf->readStringEntry("SpawnInfoLevelOffset", "Mask", true);
-
-    matchAddr = findEQStructureOffset(mystart, 0x100000, (PBYTE)mypattern.c_str(), (PCHAR)mymask.c_str(), EQPrimaryOffsets::CharInfo);
-
-    outputStream << "LevelOffset" << ":" << "\r\n";
-    outputStream << "| Match Found @ " << ((matchAddr == 0) ? "FALSE" : "TRUE") << "\r\n";
-    outputStream << "| Offset -> 0x" << std::hex << matchAddr << "\r\n";
-    outputStream << "\r\n";
-
-    // SpawnInfo::Prev
-    matchAddr = 0;
-    mystart = (DWORD)ir_intf->readIntegerEntry("SpawnInfoRaceOffset", "Start", true);
-    mypattern = ir_intf->readEscapeStrings("SpawnInfoRaceOffset", "Pattern");
-    mymask = ir_intf->readStringEntry("SpawnInfoRaceOffset", "Mask", true);
-
-    matchAddr = findEQStructureOffset(mystart, 0x100000, (PBYTE)mypattern.c_str(), (PCHAR)mymask.c_str(), EQPrimaryOffsets::CharInfo);
-
-    outputStream << "RaceOffset" << ":" << "\r\n";
-    outputStream << "| Match Found @ " << ((matchAddr == 0) ? "FALSE" : "TRUE") << "\r\n";
-    outputStream << "| Offset -> 0x" << std::hex << matchAddr << "\r\n";
-    outputStream << "\r\n";
-
-    // SpawnInfo::ClassOffset
-    matchAddr = 0;
-    mystart = (DWORD)ir_intf->readIntegerEntry("SpawnInfoClassOffset", "Start", true);
-    mypattern = ir_intf->readEscapeStrings("SpawnInfoClassOffset", "Pattern");
-    mymask = ir_intf->readStringEntry("SpawnInfoClassOffset", "Mask", true);
-
-    matchAddr = findEQStructureOffset(mystart, 0x100000, (PBYTE)mypattern.c_str(), (PCHAR)mymask.c_str(), EQPrimaryOffsets::CharInfo);
-
-    outputStream << "ClassOffset" << ":" << "\r\n";
-    outputStream << "| Match Found @ " << ((matchAddr == 0) ? "FALSE" : "TRUE") << "\r\n";
-    outputStream << "| Offset -> 0x" << std::hex << matchAddr << "\r\n";
-    outputStream << "\r\n";
-
-    // SpawnInfo::PrimaryOffset
-    matchAddr = 0;
-    mystart = (DWORD)ir_intf->readIntegerEntry("SpawnInfoPrimaryOffset", "Start", true);
-    mypattern = ir_intf->readEscapeStrings("SpawnInfoPrimaryOffset", "Pattern");
-    mymask = ir_intf->readStringEntry("SpawnInfoPrimaryOffset", "Mask", true);
-
-    matchAddr = findEQStructureOffset(mystart, 0x100000, (PBYTE)mypattern.c_str(), (PCHAR)mymask.c_str(), EQPrimaryOffsets::CharInfo);
-
-    outputStream << "PrimaryOffset" << ":" << "\r\n";
-    outputStream << "| Match Found @ " << ((matchAddr == 0) ? "FALSE" : "TRUE") << "\r\n";
-    outputStream << "| Offset -> 0x" << std::hex << matchAddr << "\r\n";
-    outputStream << "\r\n";
-
-    // SpawnInfo::OffhandOffset
-    matchAddr = 0;
-    mystart = (DWORD)ir_intf->readIntegerEntry("SpawnInfoOffhandOffset", "Start", true);
-    mypattern = ir_intf->readEscapeStrings("SpawnInfoOffhandOffset", "Pattern");
-    mymask = ir_intf->readStringEntry("SpawnInfoOffhandOffset", "Mask", true);
-
-    matchAddr = findEQStructureOffset(mystart, 0x100000, (PBYTE)mypattern.c_str(), (PCHAR)mymask.c_str(), EQPrimaryOffsets::CharInfo);
-
-    outputStream << "OffhandOffset" << ":" << "\r\n";
-    outputStream << "| Match Found @ " << ((matchAddr == 0) ? "FALSE" : "TRUE") << "\r\n";
-    outputStream << "| Offset -> 0x" << std::hex << matchAddr << "\r\n";
-    outputStream << "\r\n";
+    for (const auto &entry : kSecondaryScans)
+        runSecondaryScan(outputStream, ir_intf, entry, charInfoBase);
 
     findResults << "\r\n";
-
     std::string v = findResults.str() + outputStream.str();
     SetDlgItemText(hDlg, IDC_EDIT2, v.c_str());
-
-    return;
 }
 

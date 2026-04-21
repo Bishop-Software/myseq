@@ -34,81 +34,55 @@
 
 #pragma once
 
-#include <windows.h>
-
-#include <string>
-
+// Standard library — sorted, no deprecated headers.
+#include <algorithm>
+#include <cmath>
+#include <iomanip>
 #include <iostream>
-
-#include <strstream>
-
+#include <sstream>
+#include <string>
 #include <vector>
 
-#include <iomanip>
+// Windows platform.
+#include <windows.h>
 
-#include <sstream>
-
-#include <algorithm>
-
-#include <cmath>
-
-using namespace std;
+// TODO(tech-debt): remove this and qualify all std:: uses explicitly.
+using namespace std;  // NOLINT(google-build-using-namespace)
 
 #define EXCLEV_WARNING 1
-
-#define EXCLEV_ERROR 2
+#define EXCLEV_ERROR   2
 
 struct ServerRuntimeState
-
 {
-
     bool debug_mode;
-
     bool console_mode;
-
     bool services;
-
     bool otherini;
-
-    int server_status;
-
-    int check_delay;
-
+    int  server_status;
+    int  check_delay;
     bool running;
-
     bool service_running;
 
     ServerRuntimeState()
-
         : debug_mode(false),
-
           console_mode(false),
-
           services(false),
-
           otherini(false),
-
           server_status(0),
-
           check_delay(0),
-
           running(false),
-
           service_running(false)
-
     {
     }
 };
 
-class Exception : public string
-
+class Exception : public std::string
 {
-
   private:
     int level;
 
   public:
-    Exception(int l, string s) : level(l), string(s)
+    Exception(int l, std::string s) : level(l), std::string(s)
     {
         ;
     }

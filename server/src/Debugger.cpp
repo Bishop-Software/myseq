@@ -121,67 +121,120 @@ void Debugger::enterDebugLoop(MemReaderInterface *mr_intf, IniReaderInterface *i
 
         getline(cin, userInput);
 
-        if (userInput.compare(0, 1, "?") == 0)
-            printMenu();
-        else if (userInput.compare(0, 1, "d") == 0)
-            displayCurrentOffsets();
-        else if (userInput.compare(0, 1, "r") == 0)
-            init(ir_intf);
-        else if (userInput.compare(0, 3, "spo") == 0)
-            setOffset(true, userInput.erase(0, 4));
-        else if (userInput.compare(0, 3, "sso") == 0)
-            setOffset(false, userInput.erase(0, 4));
-        else if (userInput.compare(0, 2, "ez") == 0)
-            examineRawMemory(mr_intf, OT_zonename);
-        else if (userInput.compare(0, 2, "et") == 0)
-            examineRawMemory(mr_intf, OT_target);
-        else if (userInput.compare(0, 2, "es") == 0)
-            examineRawMemory(mr_intf, OT_self);
-        else if (userInput.compare(0, 2, "ew") == 0)
-            examineRawMemory(mr_intf, OT_world);
-        else if (userInput.compare(0, 2, "fz") == 0)
-            scanForString(mr_intf, OT_zonename, 0x1000000, userInput.erase(0, 3));
-        else if (userInput.compare(0, 2, "ft") == 0)
-            scanForString(mr_intf, OT_target, 0x1000000, userInput.erase(0, 3));
-        else if (userInput.compare(0, 2, "fs") == 0)
-            scanForString(mr_intf, OT_self, 0x1000000, userInput.erase(0, 3));
-        else if (userInput.compare(0, 2, "ps") == 0)
-            processSpawn(mr_intf, OT_self);
-        else if (userInput.compare(0, 2, "pt") == 0)
-            processSpawn(mr_intf, OT_target);
-        else if (userInput.compare(0, 2, "sp") == 0)
-            showProcesses(mr_intf, userInput.erase(0, 3));
-        else if (userInput.compare(0, 3, "sfa") == 0)
-            scanForFloatFromAddress(mr_intf, userInput.erase(0, 4));
-        else if (userInput.compare(0, 3, "sft") == 0)
-            scanForFloatFromTarget(mr_intf, userInput.erase(0, 4));
-        else if (userInput.compare(0, 3, "sfs") == 0)
-            scanForFloatFromSelf(mr_intf, userInput.erase(0, 4));
-        else if (userInput.compare(0, 3, "sfu") == 0)
-            scanForUINTFromSelf(mr_intf, 0x1000, userInput.erase(0, 4));
-        else if (userInput.compare(0, 3, "sbt") == 0)
-            scanForBYTEFromTarget(mr_intf, 0x1000, userInput.erase(0, 3));
-        else if (userInput.compare(0, 3, "sbs") == 0)
-            scanForBYTEFromSelf(mr_intf, 0x1000, userInput.erase(0, 3));
-        else if (userInput.compare(0, 3, "sfw") == 0)
-            scanForWorldFromDate(mr_intf, OT_world, 0x1000000, userInput.erase(0, 4));
-        else if (userInput.compare(0, 2, "sg") == 0)
-            scanForString(mr_intf, OT_ground, 0x1000000, "IT");
-        else if (userInput.compare(0, 2, "ws") == 0)
-            walkSpawnList(mr_intf, OT_self, true);
-        else if (userInput.compare(0, 2, "wt") == 0)
-            walkSpawnList(mr_intf, OT_target, true);
-        else if (userInput.compare(0, 2, "vs") == 0)
-            walkSpawnList(mr_intf, OT_self, false);
-        else if (userInput.compare(0, 2, "vt") == 0)
-            walkSpawnList(mr_intf, OT_target, false);
-        else if (userInput.compare(0, 1, "x") == 0)
+        if (!dispatchCommand(userInput, mr_intf, ir_intf))
             break;
-        else
-            cout << " Invalid selection. Please try again." << endl;
 
         cout << "    ?) display main menu" << endl;
     }
+}
+
+// ---------------------------------------------------------------------------
+// dispatchCommand: parse one command line and call the appropriate handler.
+// Returns false when the "x" (exit) command is received.
+// ---------------------------------------------------------------------------
+bool Debugger::dispatchCommand(const std::string &userInput,
+                                MemReaderInterface *mr_intf,
+                                IniReaderInterface *ir_intf)
+{
+    if (userInput.compare(0, 1, "?") == 0)
+        printMenu();
+    else if (userInput.compare(0, 1, "d") == 0)
+        displayCurrentOffsets();
+    else if (userInput.compare(0, 1, "r") == 0)
+        init(ir_intf);
+    else if (userInput.compare(0, 3, "spo") == 0)
+    {
+        string args = userInput.substr(userInput.size() > 4 ? 4 : userInput.size());
+        setOffset(true, args);
+    }
+    else if (userInput.compare(0, 3, "sso") == 0)
+    {
+        string args = userInput.substr(userInput.size() > 4 ? 4 : userInput.size());
+        setOffset(false, args);
+    }
+    else if (userInput.compare(0, 2, "ez") == 0)
+        examineRawMemory(mr_intf, OT_zonename);
+    else if (userInput.compare(0, 2, "et") == 0)
+        examineRawMemory(mr_intf, OT_target);
+    else if (userInput.compare(0, 2, "es") == 0)
+        examineRawMemory(mr_intf, OT_self);
+    else if (userInput.compare(0, 2, "ew") == 0)
+        examineRawMemory(mr_intf, OT_world);
+    else if (userInput.compare(0, 2, "fz") == 0)
+    {
+        string args = userInput.substr(userInput.size() > 3 ? 3 : userInput.size());
+        scanForString(mr_intf, OT_zonename, 0x1000000, args);
+    }
+    else if (userInput.compare(0, 2, "ft") == 0)
+    {
+        string args = userInput.substr(userInput.size() > 3 ? 3 : userInput.size());
+        scanForString(mr_intf, OT_target, 0x1000000, args);
+    }
+    else if (userInput.compare(0, 2, "fs") == 0)
+    {
+        string args = userInput.substr(userInput.size() > 3 ? 3 : userInput.size());
+        scanForString(mr_intf, OT_self, 0x1000000, args);
+    }
+    else if (userInput.compare(0, 2, "ps") == 0)
+        processSpawn(mr_intf, OT_self);
+    else if (userInput.compare(0, 2, "pt") == 0)
+        processSpawn(mr_intf, OT_target);
+    else if (userInput.compare(0, 2, "sp") == 0)
+    {
+        string args = userInput.substr(userInput.size() > 3 ? 3 : userInput.size());
+        showProcesses(mr_intf, args);
+    }
+    else if (userInput.compare(0, 3, "sfa") == 0)
+    {
+        string args = userInput.substr(userInput.size() > 4 ? 4 : userInput.size());
+        scanForFloatFromAddress(mr_intf, args);
+    }
+    else if (userInput.compare(0, 3, "sft") == 0)
+    {
+        string args = userInput.substr(userInput.size() > 4 ? 4 : userInput.size());
+        scanForFloatFromTarget(mr_intf, args);
+    }
+    else if (userInput.compare(0, 3, "sfs") == 0)
+    {
+        string args = userInput.substr(userInput.size() > 4 ? 4 : userInput.size());
+        scanForFloatFromSelf(mr_intf, args);
+    }
+    else if (userInput.compare(0, 3, "sfu") == 0)
+    {
+        string args = userInput.substr(userInput.size() > 4 ? 4 : userInput.size());
+        scanForUINTFromSelf(mr_intf, 0x1000, args);
+    }
+    else if (userInput.compare(0, 3, "sbt") == 0)
+    {
+        string args = userInput.substr(userInput.size() > 3 ? 3 : userInput.size());
+        scanForBYTEFromTarget(mr_intf, 0x1000, args);
+    }
+    else if (userInput.compare(0, 3, "sbs") == 0)
+    {
+        string args = userInput.substr(userInput.size() > 3 ? 3 : userInput.size());
+        scanForBYTEFromSelf(mr_intf, 0x1000, args);
+    }
+    else if (userInput.compare(0, 3, "sfw") == 0)
+    {
+        string args = userInput.substr(userInput.size() > 4 ? 4 : userInput.size());
+        scanForWorldFromDate(mr_intf, OT_world, 0x1000000, args);
+    }
+    else if (userInput.compare(0, 2, "sg") == 0)
+        scanForString(mr_intf, OT_ground, 0x1000000, "IT");
+    else if (userInput.compare(0, 2, "ws") == 0)
+        walkSpawnList(mr_intf, OT_self, true);
+    else if (userInput.compare(0, 2, "wt") == 0)
+        walkSpawnList(mr_intf, OT_target, true);
+    else if (userInput.compare(0, 2, "vs") == 0)
+        walkSpawnList(mr_intf, OT_self, false);
+    else if (userInput.compare(0, 2, "vt") == 0)
+        walkSpawnList(mr_intf, OT_target, false);
+    else if (userInput.compare(0, 1, "x") == 0)
+        return false;
+    else
+        cout << " Invalid selection. Please try again." << endl;
+
+    return true;
 }
 
 void Debugger::displayCurrentOffsets()

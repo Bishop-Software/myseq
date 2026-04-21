@@ -509,10 +509,6 @@ int APIENTRY _tWinMain(_In_ HINSTANCE hInstance,
         cout << "      -d   - Removed MySEQ server.exe which was installed as service." << endl
              << endl;
 
-        ostrstream strm;
-
-        strm << "Warning: Unknown parameters(s) '" << arg << "'" << ends;
-
         return 0;
     }
 
