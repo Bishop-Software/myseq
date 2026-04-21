@@ -66,11 +66,10 @@ SERVICE_STATUS_HANDLE m_ServiceStatusHandle;
 
 // background color
 HBRUSH g_hbrBackground = GetSysColorBrush(COLOR_MENU);
-bool bRunning;
 
 // Global Variables:
 HINSTANCE hInst;	// current instance
-bool running;
+MySEQServerAppContext g_appContext;
 
 HWND h_Main = NULL;
 HWND h_MySEQServer = NULL;
@@ -117,6 +116,8 @@ BOOL DeleteService();
 
 void WINAPI ServiceMain(DWORD argc, LPTSTR *argv)
 {
+	MySEQServerAppContext& app = g_appContext;
+
   m_ServiceStatus.dwServiceType = SERVICE_WIN32;
 
   m_ServiceStatus.dwCurrentState = SERVICE_START_PENDING;
@@ -149,44 +150,44 @@ void WINAPI ServiceMain(DWORD argc, LPTSTR *argv)
 
   }
 
-  bRunning=true;
+  app.runtime.service_running = true;
 
-  while(bRunning)
+  while(app.runtime.service_running)
   {
     // Start up service
 
-	memReader.enableDebugPrivileges();
+	app.memReader.enableDebugPrivileges();
 
-	iniReader.openFile(iniFile);
-	iniReader.openConfigFile(configIniFile);
+	app.iniReader.openFile(app.iniFile);
+	app.iniReader.openConfigFile(app.configIniFile);
 
-	netServer.init(&iniReader);
+	app.netServer.init(&app.iniReader);
 
-	netServer.closeListenerSocket();
+	app.netServer.closeListenerSocket();
 
 	// A service will sit here on this step waiting for a client to connect.
-	bRunning = netServer.openListenerSocket(true);
+	app.runtime.service_running = app.netServer.openListenerSocket(true);
 
-	netServer.openClientSocket();
+	app.netServer.openClientSocket();
 
 	// since we are non-blocking, for services, we will reload the ini
 	// any new connection.  That way restarting services is not necessary
 	// if the offsets are updated.
 
-	iniReader.openFile(iniFile);
+	app.iniReader.openFile(app.iniFile);
 
-	iniReader.openConfigFile(configIniFile);
+	app.iniReader.openConfigFile(app.configIniFile);
 
-	netServer.init(&iniReader);
+	app.netServer.init(&app.iniReader);
 
-	if ( memReader.openFirstProcess("eqgame") )
+	if ( app.memReader.openFirstProcess("eqgame") )
 	{
-		netServer.enterReceiveLoop(&memReader);	
+		app.netServer.enterReceiveLoop(&app.memReader);
 	}
 
-	netServer.closeClientSocket();
+	app.netServer.closeClientSocket();
 
-	netServer.closeListenerSocket();
+	app.netServer.closeListenerSocket();
 
 	WSACleanup();
 
@@ -200,6 +201,8 @@ void WINAPI ServiceMain(DWORD argc, LPTSTR *argv)
 
 void WINAPI ServiceCtrlHandler(DWORD Opcode)
 {
+	MySEQServerAppContext& app = g_appContext;
+
   switch(Opcode)
 
   {
@@ -230,7 +233,7 @@ void WINAPI ServiceCtrlHandler(DWORD Opcode)
 
       SetServiceStatus (m_ServiceStatusHandle,&m_ServiceStatus);
 
-      bRunning=false;
+		app.runtime.service_running = false;
 
       break;
 
@@ -340,6 +343,8 @@ int APIENTRY _tWinMain(_In_   HINSTANCE hInstance,
                      _In_     LPTSTR    lpCmdLine,
                      _In_     int       nCmdShow)
 {
+	MySEQServerAppContext& app = g_appContext;
+
 	UNREFERENCED_PARAMETER(hPrevInstance);
 	UNREFERENCED_PARAMETER(lpCmdLine);
 
@@ -348,8 +353,8 @@ int APIENTRY _tWinMain(_In_   HINSTANCE hInstance,
 
 	// This is trigger for re-creating system tray icon if taskbar is restarted while minimized
 	WM_TASKBARCREATED = RegisterWindowMessageA("TaskbarCreated") ;
-	server_status = 0;
-	check_delay = 0;
+	app.runtime.server_status = 0;
+	app.runtime.check_delay = 0;
 	// Read command line parameters
 
 	int argc = 0;
@@ -408,7 +413,7 @@ int APIENTRY _tWinMain(_In_   HINSTANCE hInstance,
 		return FALSE;
 	}
 
-	if (argc > 1 && (!console_mode && !debug_mode && !services && !otherini))
+	if (argc > 1 && (!app.runtime.console_mode && !app.runtime.debug_mode && !app.runtime.services && !app.runtime.otherini))
 	{
 		string arg;
 
@@ -432,11 +437,11 @@ int APIENTRY _tWinMain(_In_   HINSTANCE hInstance,
 		return 0;
 	}
 
-	if (debug_mode) {
+	if (app.runtime.debug_mode) {
 		cout << "========================" << endl <<
 				" MySEQ Server Debug Mode" << endl <<
 				"========================" << endl << endl;
-	} else if (!services) {
+	} else if (!app.runtime.services) {
 		cout << "========================" << endl <<
 				"  MySEQServer v2.4.1.0  " << endl <<
 				"========================" << endl << endl <<
@@ -445,24 +450,24 @@ int APIENTRY _tWinMain(_In_   HINSTANCE hInstance,
 	}
 
 	// Debug priviledges allow us to peek inside the EQ process.
-	memReader.enableDebugPrivileges();
+	app.memReader.enableDebugPrivileges();
 
-	iniReader.openFile(iniFile);
+	app.iniReader.openFile(app.iniFile);
 
-	iniReader.openConfigFile(configIniFile);
+	app.iniReader.openConfigFile(app.configIniFile);
 
-	netServer.hwnd = h_Main;
+	app.netServer.hwnd = h_Main;
 
 	if (h_MySEQServer)
-		netServer.h_MySEQServer = h_MySEQServer;
+		app.netServer.h_MySEQServer = h_MySEQServer;
 
-	if (!debug_mode) {
-		netServer.init(&iniReader);
+	if (!app.runtime.debug_mode) {
+		app.netServer.init(&app.iniReader);
 
-		running = netServer.openListenerSocket(false);
+		app.runtime.running = app.netServer.openListenerSocket(false);
 		LPCSTR patchdate;
-		patchdate = iniReader.patchDate.c_str();
-		server_status = 1;
+		patchdate = app.iniReader.patchDate.c_str();
+		app.runtime.server_status = 1;
 		if (h_MySEQServer) {
 			SetDlgItemText(h_MySEQServer, IDC_TEXT_PATCH, patchdate);
 			SetDlgItemText(h_MySEQServer, IDC_TEXT_STATUS, "Listening");
@@ -470,7 +475,7 @@ int APIENTRY _tWinMain(_In_   HINSTANCE hInstance,
 			SetDlgItemText(h_MySEQServer, IDC_TEXT_NAME, "");
 		}
 
-		if (iniReader.GetStartMinimized()) {
+		if (app.iniReader.GetStartMinimized()) {
 			Minimize();
 		} else {
 			Restore();
@@ -481,14 +486,14 @@ int APIENTRY _tWinMain(_In_   HINSTANCE hInstance,
 	hAccelTable = LoadAccelerators(hInst, MAKEINTRESOURCE(IDC_MYSEQSERVER));
 
 	// debug runs the debug console in a new thread
-	if (debug_mode) {
-		memReader.openFirstProcess("eqgame");
+	if (app.runtime.debug_mode) {
+		app.memReader.openFirstProcess("eqgame");
 		_beginthread(DoDebugLoop, 0, NULL);
 	}
 	int loop_counts = 0;
 
 	// Main message loop:
-	while (running) {
+	while (app.runtime.running) {
 		GetMessage(&msg, NULL, 0, 0);
 		if (h_MySEQServer) {
 			if (!TranslateAccelerator(msg.hwnd, hAccelTable, &msg) && !IsDialogMessage(h_MySEQServer, &msg)) {
@@ -499,10 +504,10 @@ int APIENTRY _tWinMain(_In_   HINSTANCE hInstance,
 	}
 
 	// debug never opens a listener socket
-	if (!debug_mode) {
-		netServer.closeClientSocket();
+	if (!app.runtime.debug_mode) {
+		app.netServer.closeClientSocket();
 
-		netServer.closeListenerSocket();
+		app.netServer.closeListenerSocket();
 
 		WSACleanup();
 	}
@@ -563,6 +568,8 @@ ATOM MyRegisterClass(HINSTANCE hInstance)
 //
 BOOL InitInstance(HINSTANCE hInstance, int nCmdShow)
 {
+  MySEQServerAppContext& app = g_appContext;
+
    HWND hWnd;
    hInst = hInstance; // Store instance handle in our global variable
 
@@ -579,11 +586,11 @@ BOOL InitInstance(HINSTANCE hInstance, int nCmdShow)
 
 	h_Main = hWnd; // store global hwnd
 
-	running = true;
+	app.runtime.running = true;
 
 	// We are running a modeless dialog attached to the parent main window which is hidden.
 	// We use the main window for network communictions
-	if (!console_mode && !debug_mode) {
+	if (!app.runtime.console_mode && !app.runtime.debug_mode) {
 		h_MySEQServer = CreateDialog(hInstance, MAKEINTRESOURCE(IDD_SERVERBOX), hWnd, ServerDialog);
 	}
 
@@ -598,7 +605,7 @@ BOOL InitInstance(HINSTANCE hInstance, int nCmdShow)
 	SetWindowPos(h_MySEQServer,NULL,0,0,0,0,SWP_NOZORDER | SWP_NOMOVE | SWP_NOSIZE);
 	
 	// for debug mode, we open a console for use
-	if (debug_mode || console_mode) {
+	if (app.runtime.debug_mode || app.runtime.console_mode) {
 	    AllocConsole();
 		// Redirect the streams to the console
 		FILE *stream;
@@ -666,7 +673,7 @@ BOOL InitInstance(HINSTANCE hInstance, int nCmdShow)
 		SetWindowText(h_MySEQServer, thisfilename);
 	}
 
-	if (debug_mode || console_mode) {
+	if (app.runtime.debug_mode || app.runtime.console_mode) {
 		SendMessage(h_MyConsole, WM_SETICON, ICON_SMALL, (LPARAM) LoadIcon(hInstance, MAKEINTRESOURCE(IDI_MYSEQSERVER)));
 		SendMessage(h_MyConsole, WM_SETICON, ICON_BIG, (LPARAM) LoadIcon(hInstance, MAKEINTRESOURCE(IDI_MYSEQSERVER)));
 
@@ -700,6 +707,8 @@ BOOL InitInstance(HINSTANCE hInstance, int nCmdShow)
 //
 LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
 {
+	MySEQServerAppContext& app = g_appContext;
+
 	int wmId, wmEvent;
 	PAINTSTRUCT ps;
 	HDC hdc;
@@ -719,7 +728,7 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
                 case FD_CONNECT: //Connected OK
                     MessageBeep(MB_OK);
                     fprintf(stdout,"New Connection Established.\n");
-					netServer.closeClientSocket();
+		  app.netServer.closeClientSocket();
 
                 break;
                 
@@ -727,9 +736,9 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
                     MessageBeep(MB_ICONERROR);
                     
                     //Clean up
-                    netServer.closeClientSocket();
+					app.netServer.closeClientSocket();
                     //WSACleanup();
-					server_status = 1;
+					app.runtime.server_status = 1;
 					if (h_MySEQServer) {
 						SetDlgItemText(h_MySEQServer, IDC_TEXT_STATUS, "Listening");
 						SetDlgItemText(h_MySEQServer, IDC_TEXT_ZONE, "");
@@ -740,15 +749,15 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
                 break;
                 
                 case FD_READ: //Incoming data to receive
-					if (memReader.isValid()) {
+					if (app.memReader.isValid()) {
 						// we have a good eqgame.exe process
-						check_delay = 0;
-						server_status = 2;
+						app.runtime.check_delay = 0;
+						app.runtime.server_status = 2;
 					} else {
-						server_status = 1;
-						check_delay = (check_delay + 1) % 10;
-						if (check_delay == 2) {
-							if (!memReader.openFirstProcess("eqgame", false)) {
+						app.runtime.server_status = 1;
+						app.runtime.check_delay = (app.runtime.check_delay + 1) % 10;
+						if (app.runtime.check_delay == 2) {
+							if (!app.memReader.openFirstProcess("eqgame", false)) {
 								if (h_MySEQServer) {
 									SetDlgItemText(h_MySEQServer, IDC_TEXT_ZONE, _T(""));
 									SetDlgItemText(h_MySEQServer, IDC_TEXT_NAME, _T(""));
@@ -756,24 +765,24 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
 							}
 						}
 					}
-					if(	netServer.processReceivedData(&memReader) == true)
-						netServer.closeClientSocket();
+					if(	app.netServer.processReceivedData(&app.memReader) == true)
+						app.netServer.closeClientSocket();
                 break;
                 
                 case FD_ACCEPT: //Incoming Client Connection
                 {
                     MessageBeep(MB_OK);
-					if (memReader.getCurrentPID() == 0)
-						memReader.openFirstProcess("eqgame", false);
-					netServer.closeClientSocket();
-					netServer.openClientSocket();
-					if (memReader.getCurrentPID() == 0)
-						server_status = 1;
+					if (app.memReader.getCurrentPID() == 0)
+						app.memReader.openFirstProcess("eqgame", false);
+					app.netServer.closeClientSocket();
+					app.netServer.openClientSocket();
+					if (app.memReader.getCurrentPID() == 0)
+						app.runtime.server_status = 1;
 					else
-						server_status = 2;
+						app.runtime.server_status = 2;
 					if (h_MySEQServer) {
 						SetDlgItemText(h_MySEQServer, IDC_TEXT_STATUS, "Connected");
-						check_delay = 0;
+						app.runtime.check_delay = 0;
 					}
 					
 
@@ -782,8 +791,8 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
 
 				case 658833440: // Connection crashed
 				{
-					netServer.closeClientSocket();
-					server_status = 1;
+					app.netServer.closeClientSocket();
+					app.runtime.server_status = 1;
 					if (h_MySEQServer) {
 						SetDlgItemText(h_MySEQServer, IDC_TEXT_STATUS, "Listening");
 						SetDlgItemText(h_MySEQServer, IDC_TEXT_ZONE, "");
@@ -842,7 +851,7 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
 		break;
 	case WM_QUIT:
 	case WM_DESTROY:
-		running = false;
+		app.runtime.running = false;
 		FreeConsole();
 		Shell_NotifyIcon(NIM_DELETE, &g_notifyIconData);
 		PostQuitMessage(0);
@@ -856,6 +865,8 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
 // Message handler for server dialog.
 INT_PTR CALLBACK ServerDialog(HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam)
 {
+	MySEQServerAppContext& app = g_appContext;
+
 	UNREFERENCED_PARAMETER(lParam);
 
 	switch (message)
@@ -870,9 +881,9 @@ INT_PTR CALLBACK ServerDialog(HWND hDlg, UINT message, WPARAM wParam, LPARAM lPa
 				switch (GetDlgCtrlID((HWND)lParam))
 				{
 					case IDC_TEXT_STATUS:
-						if (server_status == 0) // Starting Up - Red
+						if (app.runtime.server_status == 0) // Starting Up - Red
 							SetTextColor(hdcStatic, RGB(255,0,0));
-						else if (server_status == 1) // Listening - Blue 
+						else if (app.runtime.server_status == 1) // Listening - Blue
 													 // or Connected and no eqgame.exe found
 							SetTextColor(hdcStatic, RGB(0,0,255));
 						else // connected with EQGame - Green
@@ -889,7 +900,7 @@ INT_PTR CALLBACK ServerDialog(HWND hDlg, UINT message, WPARAM wParam, LPARAM lPa
 			if (LOWORD(wParam) == IDCLOSE || LOWORD(wParam) == IDCANCEL)
 			{
 				EndDialog(hDlg, LOWORD(wParam));
-				running = false;
+				app.runtime.running = false;
 				FreeConsole();
 				return (INT_PTR)FALSE;
 			}
@@ -918,7 +929,7 @@ INT_PTR CALLBACK ServerDialog(HWND hDlg, UINT message, WPARAM wParam, LPARAM lPa
 					// we need to add a space in front of file opening, for command line
 					TCHAR commandLine[MAX_PATH];
 					strcpy_s(commandLine," ");
-					strcat_s(commandLine, iniFile);
+					strcat_s(commandLine, app.iniFile);
 					CreateProcess(notePad,
 						commandLine,
 						0,
@@ -933,23 +944,23 @@ INT_PTR CALLBACK ServerDialog(HWND hDlg, UINT message, WPARAM wParam, LPARAM lPa
 			if (LOWORD(wParam) == IDC_BUTTON2) 
 			{
 				// reload offsets
-				iniReader.openFile(iniFile);
-				iniReader.openConfigFile(configIniFile);
-				netServer.init(&iniReader);
+				app.iniReader.openFile(app.iniFile);
+				app.iniReader.openConfigFile(app.configIniFile);
+				app.netServer.init(&app.iniReader);
 
 				// close and reopen listener socket, in case port changed
-				netServer.closeListenerSocket();
-				running = netServer.openListenerSocket(false);
+				app.netServer.closeListenerSocket();
+				app.runtime.running = app.netServer.openListenerSocket(false);
 
 				// update patch date in GUI
 				LPCSTR patchdate;
-				patchdate = iniReader.patchDate.c_str();
+				patchdate = app.iniReader.patchDate.c_str();
 				SetDlgItemText(h_MySEQServer, IDC_TEXT_PATCH, patchdate);
 			}
 			if (LOWORD(wParam) == IDC_BUTTON3) 
 			{
 				// list local IP Addresses
-				netServer.listIPAddresses();
+				app.netServer.listIPAddresses();
 			}
 			if (LOWORD(wParam) == IDC_BUTTON4)
 			{
@@ -1019,7 +1030,7 @@ INT_PTR CALLBACK ServerDialog(HWND hDlg, UINT message, WPARAM wParam, LPARAM lPa
 					{
 						// quit the application.
 						Shell_NotifyIcon(NIM_DELETE, &g_notifyIconData);
-						running = false;
+						app.runtime.running = false;
 						EndDialog(hDlg, (INT_PTR) clicked);
 						FreeConsole();
 						PostQuitMessage( 0 ) ;
@@ -1028,7 +1039,7 @@ INT_PTR CALLBACK ServerDialog(HWND hDlg, UINT message, WPARAM wParam, LPARAM lPa
 					} else if (clicked == ID_TRAY_START_MINIMIZED_MENU_ITEM) {
 						ToggleStartMinimized();
 						
-						if (iniReader.GetStartMinimized())
+						if (app.iniReader.GetStartMinimized())
 							CheckMenuItem(g_menu, ID_TRAY_START_MINIMIZED_MENU_ITEM, MF_CHECKED);
 						else
 							CheckMenuItem(g_menu, ID_TRAY_START_MINIMIZED_MENU_ITEM, MF_UNCHECKED);
@@ -1042,6 +1053,8 @@ INT_PTR CALLBACK ServerDialog(HWND hDlg, UINT message, WPARAM wParam, LPARAM lPa
 
 INT_PTR CALLBACK OffsetDialog(HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam)
 {
+	MySEQServerAppContext& app = g_appContext;
+
 	switch(message)
 	{
 	case WM_INITDIALOG:
@@ -1099,32 +1112,32 @@ INT_PTR CALLBACK OffsetDialog(HWND hDlg, UINT message, WPARAM wParam, LPARAM lPa
 		switch(LOWORD(wParam))
 		{
 		case IDOK:
-			scanner.setExe(eqFileName);
-			scanner.ScanExecutable(hDlg, &iniReader, &netServer);
+			app.scanner.setExe(eqFileName);
+			app.scanner.ScanExecutable(hDlg, &app.iniReader, &app.netServer);
 			//EndDialog(hDlg, IDOK);
 			break;
 		case IDC_BUTTON2:
-			scanner.setExe(eqFileName);
-			if (scanner.ScanExecutable(hDlg, &iniReader, &netServer, true))
+			app.scanner.setExe(eqFileName);
+			if (app.scanner.ScanExecutable(hDlg, &app.iniReader, &app.netServer, true))
 			{
 				// reload offsets
-				iniReader.openFile(iniFile);
-				netServer.init(&iniReader);
+				app.iniReader.openFile(app.iniFile);
+				app.netServer.init(&app.iniReader);
 
 				// close and reopen listener socket, in case port changed
-				netServer.closeListenerSocket();
-				running = netServer.openListenerSocket(false);
+				app.netServer.closeListenerSocket();
+				app.runtime.running = app.netServer.openListenerSocket(false);
 
 				// update patch date in GUI
 				LPCSTR patchdate;
-				patchdate = iniReader.patchDate.c_str();
+				patchdate = app.iniReader.patchDate.c_str();
 				SetDlgItemText(h_MySEQServer, IDC_TEXT_PATCH, patchdate);
 				//EndDialog(hDlg, IDC_BUTTON2);
 			}
 			break;
 		case IDC_BUTTON3:
-			scanner.setExe(eqFileName);
-			scanner.ScanSecondary(hDlg, &iniReader, &netServer);
+			app.scanner.setExe(eqFileName);
+			app.scanner.ScanSecondary(hDlg, &app.iniReader, &app.netServer);
 			//EndDialog(hDlg, IDOK);
 			break;
 		case IDCANCEL:
@@ -1245,6 +1258,8 @@ INT_PTR CALLBACK OffsetDialog(HWND hDlg, UINT message, WPARAM wParam, LPARAM lPa
 
 void ReadArgs(int argc, char* argv[])
 {
+	MySEQServerAppContext& app = g_appContext;
+
 	string arg;
 
 
@@ -1252,44 +1267,44 @@ void ReadArgs(int argc, char* argv[])
 
 		arg = argv[1];	
 
-	debug_mode = (arg == "debug");
-	debug_mode = FALSE;
+	app.runtime.debug_mode = (arg == "debug");
+	app.runtime.debug_mode = FALSE;
 
-	console_mode = (arg == "console");
+	app.runtime.console_mode = (arg == "console");
 
-	services = (arg == "-k");
+	app.runtime.services = (arg == "-k");
 
-	otherini = (arg == "-f");
+	app.runtime.otherini = (arg == "-f");
 
 	if ((arg == "-f") && (argc >2))
 	{
 		string::size_type index = string (argv[2]).find_last_of("\\/");
 		if (index != -1) {
 			// assume that it contains entire path and file name
-			strcpy_s(iniFile, argv[2]);
+			strcpy_s(app.iniFile, argv[2]);
 		} else {
-			GetCurrentDirectory(_MAX_PATH,iniFile);
+			GetCurrentDirectory(_MAX_PATH,app.iniFile);
 
-			strcat_s(iniFile, "\\");
+			strcat_s(app.iniFile, "\\");
 
-			strcat_s(iniFile,argv[2]);
+			strcat_s(app.iniFile,argv[2]);
 		}
-		GetCurrentDirectory(_MAX_PATH, configIniFile);
-		strcat_s(configIniFile, "\\config.ini");
+		GetCurrentDirectory(_MAX_PATH, app.configIniFile);
+		strcat_s(app.configIniFile, "\\config.ini");
 	}
 	else if (arg == "-k") 
 	{
 		TCHAR AppPath[MAX_PATH+1];
 		string mypath;
-		iniFile[0] = _T('\0');
+		app.iniFile[0] = _T('\0');
 		GetModuleFileName(0,AppPath,MAX_PATH);
 		string::size_type index = string (AppPath).find_last_of("\\/");
 		mypath = string ( AppPath ).substr (0, index);
-		string (mypath)._Copy_s(iniFile, MAX_PATH,index, 0);
-		string (mypath)._Copy_s(configIniFile, _MAX_PATH, index, 0);
+		string (mypath)._Copy_s(app.iniFile, MAX_PATH,index, 0);
+		string (mypath)._Copy_s(app.configIniFile, _MAX_PATH, index, 0);
 
-		strcat_s(iniFile,"\\myseqserver.ini");
-		strcat_s(configIniFile, "\\config.ini");
+		strcat_s(app.iniFile,"\\myseqserver.ini");
+		strcat_s(app.configIniFile, "\\config.ini");
 
 #ifdef _DEBUG_CONSOLE
 
@@ -1305,31 +1320,33 @@ void ReadArgs(int argc, char* argv[])
 
 		printf("%s\n", AppPath);
 		printf("%s\n", mypath);
-		printf("%s\n", iniFile);
+		printf("%s\n", app.iniFile);
 #endif
 	}
 	else
 	{
 		TCHAR AppPath[MAX_PATH+1];
 		string mypath;
-		iniFile[0] = _T('\0');
+		app.iniFile[0] = _T('\0');
 		GetModuleFileName(0,AppPath,MAX_PATH);
 		string::size_type index = string (AppPath).find_last_of("\\/");
 		mypath = string ( AppPath ).substr (0, index);
-		string (mypath)._Copy_s(iniFile, MAX_PATH,index, 0);
-		string (mypath)._Copy_s(configIniFile, _MAX_PATH, index, 0);
+		string (mypath)._Copy_s(app.iniFile, MAX_PATH,index, 0);
+		string (mypath)._Copy_s(app.configIniFile, _MAX_PATH, index, 0);
 
-		strcat_s(iniFile,"\\myseqserver.ini");
-		strcat_s(configIniFile, "\\config.ini");
+		strcat_s(app.iniFile,"\\myseqserver.ini");
+		strcat_s(app.configIniFile, "\\config.ini");
 	}
 }
 
 
 void DoDebugLoop( void *dummy )
 {
-	debugger.enterDebugLoop(&memReader, &iniReader);
+	MySEQServerAppContext& app = g_appContext;
 
-	running = false;
+	app.debugger.enterDebugLoop(&app.memReader, &app.iniReader);
+
+	app.runtime.running = false;
 
 	ShowWindow(h_MyConsole, SW_HIDE);
 
@@ -1339,8 +1356,10 @@ void DoDebugLoop( void *dummy )
 
 void Minimize()
 {
+	MySEQServerAppContext& app = g_appContext;
+
 	// Update whether the Start Minimized is checked.
-	if (iniReader.GetStartMinimized())
+	if (app.iniReader.GetStartMinimized())
 		CheckMenuItem(g_menu, ID_TRAY_START_MINIMIZED_MENU_ITEM, MF_CHECKED);
 	else
 		CheckMenuItem(g_menu, ID_TRAY_START_MINIMIZED_MENU_ITEM, MF_UNCHECKED);
@@ -1365,7 +1384,7 @@ void Restore()
 
 void ToggleStartMinimized()
 {
-	iniReader.ToggleStartMinimized();
+	g_appContext.iniReader.ToggleStartMinimized();
 }
 
 

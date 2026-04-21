@@ -21,8 +21,6 @@
 
 #pragma once
 
-#include "resource.h"
-
 #include "Common.h"
 
 #include "IniReader.h"
@@ -35,34 +33,31 @@
 
 #include "Debugger.h"
 
-
-
 using namespace std;
 
+struct MySEQServerAppContext
 
-bool debug_mode;
-bool console_mode;
-bool services;
+{
+	ServerRuntimeState runtime;
 
-bool otherini;
+	IniReader iniReader;
 
-IniReader iniReader;
+	char iniFile[_MAX_PATH+1] = {};
+	char configIniFile[_MAX_PATH+1] = {};
 
-char iniFile[_MAX_PATH+1];
-char configIniFile[_MAX_PATH+1];
+	Debugger debugger;
 
-int server_status;
-int check_delay;
+	MemReader memReader;
+
+	NetworkServer netServer;
+
+	EQGameScanner scanner;
+
+};
+
+extern MySEQServerAppContext g_appContext;
 
 void ReadArgs(int argc, char* argv[]);
-
-Debugger debugger;
-
-MemReader memReader;
-
-NetworkServer netServer;
-
-EQGameScanner scanner;
 
 void Minimize();
 void Restore();

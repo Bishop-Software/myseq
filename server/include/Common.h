@@ -66,6 +66,52 @@ using namespace std;
 
 
 
+struct ServerRuntimeState
+
+{
+
+	bool debug_mode;
+
+	bool console_mode;
+
+	bool services;
+
+	bool otherini;
+
+	int server_status;
+
+	int check_delay;
+
+	bool running;
+
+	bool service_running;
+
+	ServerRuntimeState()
+
+		: debug_mode(false),
+
+		  console_mode(false),
+
+		  services(false),
+
+		  otherini(false),
+
+		  server_status(0),
+
+		  check_delay(0),
+
+		  running(false),
+
+		  service_running(false)
+
+	{
+
+	}
+
+};
+
+
+
 class Exception : public string
 
 {
