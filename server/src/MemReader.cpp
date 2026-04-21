@@ -40,7 +40,7 @@ MemReader::MemReader() :
 
 	currentEQProcessID(0),
 
-	currentEQProcessHandle(NULL),
+	currentEQProcessHandle(nullptr),
 
 	currentEQProcessBaseAddress(0x140000000),
 
@@ -53,7 +53,7 @@ void MemReader::resetProcessState()
 
 {
 
-	currentEQProcessHandle = NULL;
+	currentEQProcessHandle = nullptr;
 
 	currentEQProcessID = 0;
 
@@ -130,7 +130,7 @@ void MemReader::enableDebugPrivileges()
 
 	OpenProcessToken(GetCurrentProcess(), TOKEN_ADJUST_PRIVILEGES ^ TOKEN_QUERY, &hToken);
 
-	LookupPrivilegeValue(NULL, SE_DEBUG_NAME, &ALUID);
+	LookupPrivilegeValue(nullptr, SE_DEBUG_NAME, &ALUID);
 
 
 
@@ -183,7 +183,7 @@ bool MemReader::openProcess(string filename, bool first, bool debug)
 
 {
 
-	HANDLE hProcessSnap = NULL; 
+	HANDLE hProcessSnap = nullptr;
 
 	PROCESSENTRY32 pe32 = {0}; 
 

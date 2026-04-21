@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(MySEQServer LANGUAGES CXX RC)
+project(MySEQServer VERSION 3.0.0 LANGUAGES CXX RC)
 
 if(NOT WIN32)
     message(FATAL_ERROR "MySEQ server is a Windows-only project.")
