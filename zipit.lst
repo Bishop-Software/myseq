@@ -114,12 +114,9 @@ server\include\Common.h
 server\config.ini
 server\src\Debugger.cpp
 server\include\Debugger.h
-server\EQEmu-myseqserver.ini
 server\include\EQGamePatterns.h
 server\src\EQGameScanner.cpp
 server\include\EQGameScanner.h
-server\EQMac-myseqserver.ini
-server\gpl-2.0.txt
 server\gpl-3.0.txt
 server\src\IniReader.cpp
 server\include\IniReader.h
@@ -138,8 +135,6 @@ server\src\NetworkServer.cpp
 server\include\NetworkServer.h
 server\include\resource.h
 server\ServerReleaseNotes.html
-server\SoD-myseqserver.ini
-server\SoF-myseqserver.ini
 server\src\Spawn.cpp
 server\include\Spawn.h
 server\src\stdafx.cpp
