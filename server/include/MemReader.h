@@ -108,6 +108,9 @@ class MemReader : public MemReaderInterface
 
     bool openNextProcess(string filename, bool debug = false) override;
 
+    // Open a process by exact PID. Returns true if the process was found and opened.
+    bool openProcessByPID(DWORD pid, bool debug = false);
+
     void closeProcess();
 
     bool validateProcess(bool forceCheck);

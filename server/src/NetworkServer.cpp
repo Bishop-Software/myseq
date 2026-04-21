@@ -276,8 +276,7 @@ void NetworkServer::openClientSocket()
         SetDlgItemText(h_MySEQServer, IDC_TEXT_NAME, _T(""));
     }
 
-    cout << "MySEQServer: New connection from: " << inet_ntoa(psockAddrIn->sin_addr) << endl;
-}
+    cout << "MySEQServer: New connection from: " << inet_ntoa(psockAddrIn->sin_addr) << endl;}
 
 void NetworkServer::closeClientSocket()
 {
@@ -452,45 +451,71 @@ bool NetworkServer::processReceivedData(MemReaderInterface *mr_intf)
 }
 
 // ---------------------------------------------------------------------------
+// resetConnectionState — clear zone/name and force re-query next tick.
+// ---------------------------------------------------------------------------
+void NetworkServer::resetConnectionState()
+{
+    zoneName = "StartUp";
+    if (h_MySEQServer)
+    {
+        SetDlgItemText(h_MySEQServer, IDC_TEXT_ZONE, _T(""));
+        SetDlgItemText(h_MySEQServer, IDC_TEXT_NAME, _T(""));
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Packet handlers
 // ---------------------------------------------------------------------------
 
 bool NetworkServer::handleSetProcess(MemReaderInterface *mr_intf)
 {
-    DWORD originalPID = mr_intf->getCurrentPID();
-    cout << "MySEQServer: Setting process to 0x" << hex << clientRequest << endl;
-    mr_intf->openFirstProcess("eqgame", false);
-    while (true)
+    const DWORD targetPID = static_cast<DWORD>(clientRequest);
+    const DWORD originalPID = mr_intf->getCurrentPID();
+
+    cout << "MySEQServer: Switching to PID 0x" << hex << targetPID << endl;
+
+    // Attempt a direct open by the exact PID the client requested.
+    MemReader *concreteReader = dynamic_cast<MemReader *>(mr_intf);
+    bool switched = false;
+
+    if (concreteReader && concreteReader->openProcessByPID(targetPID))
     {
-        if (mr_intf->getCurrentPID() == (DWORD)clientRequest)
-        {
-            zoneName = "StartUp";
-            if (h_MySEQServer)
-            {
-                SetDlgItemText(h_MySEQServer, IDC_TEXT_ZONE, _T(""));
-                SetDlgItemText(h_MySEQServer, IDC_TEXT_NAME, _T(""));
-            }
-            break;
-        }
-        if (!mr_intf->openNextProcess("eqgame", false))
-            break;
+        switched = true;
     }
-    if (mr_intf->getCurrentPID() != (DWORD)clientRequest)
+    else
     {
-        // Failed to find the desired PID; fall back to any available process.
+        // PID not directly accessible — walk available eqgame processes and
+        // pick the one matching the requested PID.
+        mr_intf->openFirstProcess("eqgame", false);
+        while (mr_intf->isValid())
+        {
+            if (mr_intf->getCurrentPID() == targetPID)
+            {
+                switched = true;
+                break;
+            }
+            if (!mr_intf->openNextProcess("eqgame", false))
+                break;
+        }
+    }
+
+    if (switched)
+    {
+        resetConnectionState();
+    }
+    else
+    {
+        // Could not find the requested PID. Fall back to any available process.
+        cout << "MySEQServer: PID 0x" << hex << targetPID
+             << " not found. Falling back to first available eqgame process." << endl;
         if (mr_intf->openFirstProcess("eqgame", false))
         {
-            if (originalPID != mr_intf->getCurrentPID())
-            {
-                zoneName = "StartUp";
-                if (h_MySEQServer)
-                {
-                    SetDlgItemText(h_MySEQServer, IDC_TEXT_ZONE, _T(""));
-                    SetDlgItemText(h_MySEQServer, IDC_TEXT_NAME, _T(""));
-                }
-            }
+            // Only reset if we actually moved to a different process.
+            if (mr_intf->getCurrentPID() != originalPID)
+                resetConnectionState();
         }
     }
+
     change_process = false;
     return false;
 }

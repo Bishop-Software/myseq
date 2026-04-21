@@ -85,6 +85,9 @@ class NetworkServer : public NetworkServerInterface
 
     void applyPrimaryOffsets(const PrimaryOffsets &primaryOffsets);
 
+    // Reset zone/name display and force a fresh zone query next tick.
+    void resetConnectionState();
+
     bool quickInfo;
 
     string zoneName;

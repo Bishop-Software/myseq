@@ -146,6 +146,67 @@ bool MemReader::openNextProcess(string filename, bool debug)
     return openProcess(filename, false, debug);
 }
 
+/* Open a process by exact PID. Useful for client-directed process switching. */
+
+bool MemReader::openProcessByPID(DWORD pid, bool debug)
+{
+    if (pid == 0)
+        return false;
+
+    closeProcess();
+
+    HANDLE processHandle = OpenProcess(PROCESS_VM_READ | PROCESS_QUERY_INFORMATION, false, pid);
+    if (!processHandle)
+    {
+        if (debug)
+            cout << "MemReader: openProcessByPID: Access denied for PID " << dec << pid << endl;
+        return false;
+    }
+
+    // Resolve the exe name so validateProcess can confirm the process is still alive.
+    HANDLE hSnap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (hSnap == INVALID_HANDLE_VALUE)
+    {
+        CloseHandle(processHandle);
+        return false;
+    }
+
+    PROCESSENTRY32 pe32 = {0};
+    pe32.dwSize = sizeof(PROCESSENTRY32);
+    bool found = false;
+
+    if (Process32First(hSnap, &pe32))
+    {
+        do
+        {
+            if (pe32.th32ProcessID == pid)
+            {
+                currentEQProcessID = pid;
+                currentEQProcessHandle = processHandle;
+                currentEQProcessBaseAddress = GetModuleBaseAddress(pid, pe32.szExeFile);
+                originalFilename = pe32.szExeFile;
+                TO_LOWER(originalFilename);
+                found = true;
+                break;
+            }
+        } while (Process32Next(hSnap, &pe32));
+    }
+    CloseHandle(hSnap);
+
+    if (!found)
+    {
+        CloseHandle(processHandle);
+        resetProcessState();
+        if (debug)
+            cout << "MemReader: openProcessByPID: PID " << dec << pid << " not found in process list." << endl;
+        return false;
+    }
+
+    cout << "MemReader: Attached to PID " << dec << currentEQProcessID
+         << " Base Address: 0x" << hex << currentEQProcessBaseAddress << endl;
+    return true;
+}
+
 /* Find the first process to match the given filename */
 
 bool MemReader::openProcess(string filename, bool first, bool debug)
