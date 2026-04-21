@@ -34,8 +34,10 @@ class IniReaderInterface
 
 public:
 
+	// Loads the main INI and throws on invalid content; callers own user/service reporting.
 	virtual void openFile(string filename) = 0;
 
+	// Loads server config INI without direct UI side effects.
 	virtual void openConfigFile(string filename) = 0;
 
 	virtual string readStringEntry(string section, string entry, bool config = false) = 0;
@@ -83,7 +85,7 @@ public:
 
 	bool writeStringEntry(string section, string entry, string value, bool config = false);
 
-	string GetPatchDate();
+	string GetPatchDate() const;
 
 	string patchDate;
 

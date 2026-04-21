@@ -148,11 +148,29 @@ static bool ServerOnDataReceived()
 // IDC_BUTTON2 (Reload Offsets): reloads ini/config, re-initialises the network
 // server, and reopens the listener socket.  Returns the new patch-date string
 // so the caller can push it to the dialog control.
+static bool LoadIniAndConfig(bool reportToGui)
+{
+	MySEQServerAppContext& app = g_appContext;
+
+	try {
+		app.iniReader.openFile(app.iniFile);
+		app.iniReader.openConfigFile(app.configIniFile);
+		return true;
+	}
+	catch (const Exception& ex) {
+		cout << ex.c_str() << endl;
+		if (reportToGui) {
+			MessageBox(h_MySEQServer ? h_MySEQServer : nullptr, ex.c_str(), "Error Loading INI file", MB_OK | MB_ICONERROR);
+		}
+		return false;
+	}
+}
+
 static const char* ServerReloadOffsets()
 {
 	MySEQServerAppContext& app = g_appContext;
-	app.iniReader.openFile(app.iniFile);
-	app.iniReader.openConfigFile(app.configIniFile);
+	if (!LoadIniAndConfig(true))
+		return nullptr;
 	app.netServer.init(&app.iniReader);
 	app.netServer.closeListenerSocket();
 	app.runtime.running = app.netServer.openListenerSocket(false);
@@ -215,8 +233,10 @@ void WINAPI ServiceMain(DWORD argc, LPTSTR *argv)
 
 	app.memReader.enableDebugPrivileges();
 
-	app.iniReader.openFile(app.iniFile);
-	app.iniReader.openConfigFile(app.configIniFile);
+	if (!LoadIniAndConfig(false)) {
+		app.runtime.service_running = false;
+		break;
+	}
 
 	app.netServer.init(&app.iniReader);
 
@@ -231,9 +251,10 @@ void WINAPI ServiceMain(DWORD argc, LPTSTR *argv)
 	// any new connection.  That way restarting services is not necessary
 	// if the offsets are updated.
 
-	app.iniReader.openFile(app.iniFile);
-
-	app.iniReader.openConfigFile(app.configIniFile);
+	if (!LoadIniAndConfig(false)) {
+		app.runtime.service_running = false;
+		break;
+	}
 
 	app.netServer.init(&app.iniReader);
 
@@ -509,9 +530,8 @@ int APIENTRY _tWinMain(_In_   HINSTANCE hInstance,
 	// Debug priviledges allow us to peek inside the EQ process.
 	app.memReader.enableDebugPrivileges();
 
-	app.iniReader.openFile(app.iniFile);
-
-	app.iniReader.openConfigFile(app.configIniFile);
+	if (!LoadIniAndConfig(true))
+		return 0;
 
 	app.netServer.hwnd = h_Main;
 
@@ -979,7 +999,8 @@ INT_PTR CALLBACK ServerDialog(HWND hDlg, UINT message, WPARAM wParam, LPARAM lPa
 		{
 			// reload offsets
 			LPCSTR patchdate = ServerReloadOffsets();
-			SetDlgItemText(h_MySEQServer, IDC_TEXT_PATCH, patchdate);
+			if (patchdate)
+				SetDlgItemText(h_MySEQServer, IDC_TEXT_PATCH, patchdate);
 		}
 			if (LOWORD(wParam) == IDC_BUTTON3)
 			{
@@ -1146,7 +1167,8 @@ INT_PTR CALLBACK OffsetDialog(HWND hDlg, UINT message, WPARAM wParam, LPARAM lPa
 			{
 				// reload offsets and update patch date in GUI
 				LPCSTR patchdate = ServerReloadOffsets();
-				SetDlgItemText(h_MySEQServer, IDC_TEXT_PATCH, patchdate);
+				if (patchdate)
+					SetDlgItemText(h_MySEQServer, IDC_TEXT_PATCH, patchdate);
 				//EndDialog(hDlg, IDC_BUTTON2);
 			}
 			break;
