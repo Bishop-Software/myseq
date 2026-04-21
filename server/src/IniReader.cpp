@@ -22,8 +22,6 @@
 
 #include "IniReader.h"
 
-#include "resource.h"
-
 // Macro to assist in decoding escape sequence
 #define IS_HEX_CHAR( st ) ((st >= _T('0')) && (st <= _T('9'))) || ((st >= _T('a')) && (st <= _T('f'))) || (( st >= _T('A')) && (st <= _T('F')))
 
@@ -32,14 +30,12 @@ IniReader::IniReader()
 	StartMinimized=false;
 }
 
-IniReader::~IniReader(void)
-{
-
-}
+IniReader::~IniReader()
+= default;
 
 
 
-string IniReader::GetPatchDate() {
+string IniReader::GetPatchDate() const {
 
 		return patchDate;
 }
@@ -53,10 +49,9 @@ void IniReader::openFile(string _filename)
 	
 	patchDate = readStringEntry("File Info", "PatchDate");
 
-	if ( patchDate == "" )
+	if ( patchDate.empty() )
 
 	{
-		MessageBox(NULL, "Error: Invalid INI file", "Error Loading INI file", 0);
 		ostrstream strm;
 		strm << "Error: IniReader: Invalid INI file " << filename << ends ; \
 		throw Exception(EXCLEV_ERROR, strm.str());
