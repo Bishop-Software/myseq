@@ -8,4 +8,5 @@ batch	action	source	destination	status	note
 1	move	server/myseqserverc.cpp	archive/server-legacy/files/server/myseqserverc.cpp	moved	Archived old monolithic implementation instead of deleting it.
 2	move	server/MySEQ.server.vcxproj.user	archive/server-legacy/files/vs-generated/MySEQ.server.vcxproj.user	moved	Per-user Visual Studio settings were archived for historical completeness.
 2	move	server/MySEQ.server.aps	archive/server-legacy/files/vs-generated/MySEQ.server.aps	moved	Generated Visual Studio resource editor artifact archived for completeness.
+3	move	server/resources/MySEQ.server.bmp	archive/server-legacy/files/server/resources/MySEQ.server.bmp	moved	Unused server bitmap asset was archived after being removed from active project manifests.
 

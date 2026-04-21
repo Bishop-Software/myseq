@@ -12,6 +12,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 set(SERVER_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/include")
 set(SERVER_SRC_DIR "${CMAKE_CURRENT_SOURCE_DIR}/src")
+set(SERVER_RESOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/resources")
 
 set(SERVER_SOURCES
     ${SERVER_SRC_DIR}/Debugger.cpp
@@ -43,15 +44,23 @@ set(SERVER_HEADERS
     ${SERVER_INCLUDE_DIR}/World.h
 )
 
+set(SERVER_RESOURCE_FILES
+    ${SERVER_RESOURCE_DIR}/config.ini
+    ${SERVER_RESOURCE_DIR}/myseqserver.ini
+    ${SERVER_RESOURCE_DIR}/ServerReleaseNotes.html
+    ${SERVER_RESOURCE_DIR}/MySEQ.server.ico
+)
+
 set(SERVER_RUNTIME_FILES
-    ${CMAKE_CURRENT_SOURCE_DIR}/config.ini
-    ${CMAKE_CURRENT_SOURCE_DIR}/myseqserver.ini
-    ${CMAKE_CURRENT_SOURCE_DIR}/ServerReleaseNotes.html
+    ${SERVER_RESOURCE_DIR}/config.ini
+    ${SERVER_RESOURCE_DIR}/myseqserver.ini
+    ${SERVER_RESOURCE_DIR}/ServerReleaseNotes.html
 )
 
 add_executable(MySEQServer WIN32
     ${SERVER_SOURCES}
     ${SERVER_HEADERS}
+    ${SERVER_RESOURCE_FILES}
     ${SERVER_RUNTIME_FILES}
     ${CMAKE_CURRENT_SOURCE_DIR}/MySEQ.server.rc
 )

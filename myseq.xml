@@ -191,13 +191,13 @@
 
 			<Component Id='ServerIni' Guid="*">
 
-				<File Id='server.ini' Name='myseqserver.ini' DiskId='1' Source='server/myseqserver.ini' Vital='yes' />
+								<File Id='server.ini' Name='myseqserver.ini' DiskId='1' Source='server/resources/myseqserver.ini' Vital='yes' />
 
       </Component>
 
       <Component Id='ConfigIni' Guid="*">
 
-        <File Id='config' Name='config.ini' DiskId='1' Source='server/config.ini' Vital='yes' />
+								<File Id='config' Name='config.ini' DiskId='1' Source='server/resources/config.ini' Vital='yes' />
 
       </Component>
 

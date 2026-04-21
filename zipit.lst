@@ -111,7 +111,8 @@ examples\GraphicsExamples\GraphicsExamples.resx
 examples\GraphicsExamples\Program.cs
 examples\GraphicsExamples\GraphicsExamples.cs
 server\include\Common.h
-server\config.ini
+server\resources\config.ini
+server\resources\MySEQ.server.ico
 server\src\Debugger.cpp
 server\include\Debugger.h
 server\include\EQGamePatterns.h
@@ -130,11 +131,11 @@ server\include\MySEQ.server.h
 server\MySEQ.server.rc
 server\MySEQ.server.sln
 server\MySEQ.server.vcxproj
-server\myseqserver.ini
+server\resources\myseqserver.ini
 server\src\NetworkServer.cpp
 server\include\NetworkServer.h
 server\include\resource.h
-server\ServerReleaseNotes.html
+server\resources\ServerReleaseNotes.html
 server\src\Spawn.cpp
 server\include\Spawn.h
 server\src\stdafx.cpp
