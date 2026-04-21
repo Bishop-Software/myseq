@@ -52,7 +52,7 @@
 
 #include <algorithm>
 
-#include <math.h>
+#include <cmath>
 
 
 
