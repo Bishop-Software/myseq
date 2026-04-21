@@ -39,6 +39,7 @@ class MemReaderInterface
 {
 
 public:
+	virtual ~MemReaderInterface() = default;
 
 	virtual bool isValid() = 0;
 
@@ -88,6 +89,8 @@ private:
 
 	UINT	readCount;
 
+	void resetProcessState();
+
 	bool openProcess(string filename, bool first, bool debug);
 
 protected:
@@ -102,9 +105,12 @@ public:
 
 	MemReader();
 
-	~MemReader();
+	~MemReader() override;
 
-	bool isValid();
+	MemReader(const MemReader&) = delete;
+	MemReader& operator=(const MemReader&) = delete;
+
+	bool isValid() override;
 
 	void enableDebugPrivileges();
 

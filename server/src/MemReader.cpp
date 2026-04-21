@@ -42,14 +42,27 @@ MemReader::MemReader() :
 
 	currentEQProcessHandle(NULL),
 
-	currentEQProcessBaseAddress(0),
+	currentEQProcessBaseAddress(0x140000000),
 
 	readCount(0)
 
 {
-	currentEQProcessID = 0;
+}
+
+void MemReader::resetProcessState()
+
+{
+
 	currentEQProcessHandle = NULL;
+
+	currentEQProcessID = 0;
+
 	currentEQProcessBaseAddress = 0x140000000;
+
+	originalFilename.clear();
+
+	readCount = 0;
+
 }
 
 
@@ -142,12 +155,7 @@ void MemReader::enableDebugPrivileges()
 bool MemReader::openFirstProcess(string filename, bool debug)
 
 {
-
-	currentEQProcessHandle = NULL;
-
-	currentEQProcessID = 0;
-
-	currentEQProcessBaseAddress = 0x140000000;
+	closeProcess();
 
 	return openProcess(filename, true, debug);
 
@@ -200,6 +208,10 @@ bool MemReader::openProcess(string filename, bool first, bool debug)
 	//  Take a snapshot of all processes in the system. 
 
 	hProcessSnap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0); 
+
+	if (hProcessSnap == INVALID_HANDLE_VALUE)
+
+		return false;
 
 	RTDEBUG("hProcessSnap is 0x" << hex << hProcessSnap);
 
@@ -261,7 +273,9 @@ bool MemReader::openProcess(string filename, bool first, bool debug)
 
 				RTDEBUG("->Match found (PID:0x" << pe32.th32ProcessID << "). Attempting to attach...");
 
-				if (OpenProcess(PROCESS_VM_READ|PROCESS_QUERY_INFORMATION, false, pe32.th32ProcessID))
+				HANDLE processHandle = OpenProcess(PROCESS_VM_READ|PROCESS_QUERY_INFORMATION, false, pe32.th32ProcessID);
+
+				if (processHandle)
 
 				{
 
@@ -269,9 +283,11 @@ bool MemReader::openProcess(string filename, bool first, bool debug)
 
 					RTDEBUG("-->Access granted.");
 					
+					closeProcess();
+
 					currentEQProcessID = pe32.th32ProcessID;
 
-					currentEQProcessHandle = OpenProcess(PROCESS_VM_READ|PROCESS_QUERY_INFORMATION, false, currentEQProcessID);
+					currentEQProcessHandle = processHandle;
 
 					currentEQProcessBaseAddress = GetModuleBaseAddress( pe32.th32ProcessID, pe32.szExeFile);
 					
@@ -291,11 +307,7 @@ bool MemReader::openProcess(string filename, bool first, bool debug)
 
 					RTDEBUG("-->Access denied.");
 
-					currentEQProcessID = 0;
-
-					currentEQProcessBaseAddress = 0x140000000;
-
-					currentEQProcessHandle = NULL;
+					resetProcessState();
 
 				}
 
@@ -330,11 +342,7 @@ void MemReader::closeProcess()
 
 		CloseHandle(currentEQProcessHandle);
 
-	currentEQProcessHandle = 0;
-
-	currentEQProcessID = 0;
-
-	currentEQProcessBaseAddress = 0x140000000;
+	resetProcessState();
 
 }
 
@@ -439,7 +447,15 @@ QWORD MemReader::extractPointer(QWORD offset)
 
 	QWORD rtn = 0;
 
-	ReadProcessMemory(currentEQProcessHandle, (void*) offset,(void*) &rtn, sizeof(rtn), NULL);
+	SIZE_T bytesRead = 0;
+
+	if (!currentEQProcessHandle)
+
+		return 0;
+
+	if (!ReadProcessMemory(currentEQProcessHandle, (void*) offset, (void*) &rtn, sizeof(rtn), &bytesRead) || bytesRead != sizeof(rtn))
+
+		return 0;
 
 	return rtn;
 
@@ -451,7 +467,15 @@ QWORD MemReader::extractRAWPointer(QWORD offset)
 
 	QWORD rtn = 0;
 
-	ReadProcessMemory(currentEQProcessHandle, (void*) (offset - 0x140000000 + currentEQProcessBaseAddress),(void*) &rtn, sizeof(rtn), NULL);
+	SIZE_T bytesRead = 0;
+
+	if (!currentEQProcessHandle)
+
+		return 0;
+
+	if (!ReadProcessMemory(currentEQProcessHandle, (void*) (offset - 0x140000000 + currentEQProcessBaseAddress), (void*) &rtn, sizeof(rtn), &bytesRead) || bytesRead != sizeof(rtn))
+
+		return 0;
 
 	//cout << "offset " << offset << " currenteq " << currentEQProcessBaseAddress << endl;
 
@@ -463,11 +487,13 @@ QWORD MemReader::extractRAWPointer(QWORD offset)
 
 string MemReader::extractString(QWORD offset)
 {
-	string rtn("");
-
 	char buffer[50];
 
 	memset(buffer, 0, 50);
+
+	if (!currentEQProcessHandle)
+
+		return string();
 
 	ReadProcessMemory(currentEQProcessHandle, (void*) offset,(void*) buffer, 30, NULL);
 
@@ -498,6 +524,9 @@ string MemReader::extractString2(QWORD offset)
 
 
 bool MemReader::extractToBuffer(QWORD offset, char* buffer, UINT size) {
+	if (!currentEQProcessHandle || !buffer || size == 0)
+		return false;
+
 	//better check if we can actually read this much memory... -eqmule 12/31 2014
 	//Basically if we ask ReadProcessMemory to read <size> bytes but the
 	//region we read from is smaller than <size> we end up in a scenario where we dont get ANY
@@ -508,14 +537,20 @@ bool MemReader::extractToBuffer(QWORD offset, char* buffer, UINT size) {
 	MEMORY_BASIC_INFORMATION memInfo;
 	ZeroMemory(&memInfo, sizeof(MEMORY_BASIC_INFORMATION));
 
-	if(int vret = (int)VirtualQueryEx(currentEQProcessHandle, lpAddressToReadFrom, &memInfo,sizeof(MEMORY_BASIC_INFORMATION))) {
+	SIZE_T vret = VirtualQueryEx(currentEQProcessHandle, lpAddressToReadFrom, &memInfo, sizeof(MEMORY_BASIC_INFORMATION));
+
+	if (vret) {
 
 		int nBytesIntoRegion = (int)(lpAddressToReadFrom - (BYTE*)memInfo.BaseAddress);
 		int nBytesAwayFromEnd = (int)(memInfo.RegionSize - nBytesIntoRegion);
-		int ActualNumberOfBytesToRead = min(nSizeUpperBound,nBytesAwayFromEnd);
+		int ActualNumberOfBytesToRead = min(nSizeUpperBound, nBytesAwayFromEnd);
 		if(ActualNumberOfBytesToRead<(int)size)
 			size = ActualNumberOfBytesToRead;
 	}
+
+	if (size == 0)
+		return false;
+
 	bool rtn = false;
 
 	rtn = (ReadProcessMemory(currentEQProcessHandle, (void*) offset,(void*) buffer, size, NULL) != 0);
@@ -532,6 +567,9 @@ bool MemReader::extractToBuffer(QWORD offset, char* buffer, UINT size) {
 			NULL);
 		Sleep(0);
 	}
+	if (!rtn)
+		memset(buffer, 0, size);
+
 	return rtn;
 
 }
@@ -542,7 +580,11 @@ float MemReader::extractFloat(QWORD offset)
 
 {
 
-	float rtn;
+	float rtn = 0.0f;
+
+	if (!currentEQProcessHandle)
+
+		return rtn;
 
 	ReadProcessMemory(currentEQProcessHandle, (void*) offset,(void*) &rtn, 4, NULL);
 
@@ -554,7 +596,11 @@ BYTE MemReader::extractBYTE(QWORD offset)
 
 {
 
-	BYTE rtn;
+	BYTE rtn = 0;
+
+	if (!currentEQProcessHandle)
+
+		return rtn;
 
 	ReadProcessMemory(currentEQProcessHandle, (void*) offset,(void*) &rtn, 1, NULL);
 
@@ -566,7 +612,11 @@ UINT MemReader::extractUINT(QWORD offset)
 
 {
 
-	UINT rtn;
+	UINT rtn = 0;
+
+	if (!currentEQProcessHandle)
+
+		return rtn;
 
 	ReadProcessMemory(currentEQProcessHandle, (void*) offset,(void*) &rtn, 4, NULL);
 
