@@ -1,0 +1,11 @@
+batch	action	source	destination	status	note
+1	move	server/MySEQ.server.vcproj	archive/server-legacy/files/server/MySEQ.server.vcproj	moved	Legacy Visual Studio project format for the modern server project.
+1	move	server/MySEQ.server.w32.vcproj	archive/server-legacy/files/server/MySEQ.server.w32.vcproj	moved	Legacy transitional Win32-only project.
+1	move	server/MySEQ.server.w32.vcxproj	archive/server-legacy/files/server/MySEQ.server.w32.vcxproj	moved	Legacy transitional Win32 MSBuild project.
+1	move	server/myseqserverc.sln	archive/server-legacy/files/server/myseqserverc.sln	moved	Standalone legacy solution for the old monolithic server.
+1	move	server/myseqserverc.vcproj	archive/server-legacy/files/server/myseqserverc.vcproj	moved	Legacy Visual Studio project for monolithic server.
+1	move	server/myseqserverc.vcxproj	archive/server-legacy/files/server/myseqserverc.vcxproj	moved	Legacy MSBuild project for monolithic server.
+1	move	server/myseqserverc.cpp	archive/server-legacy/files/server/myseqserverc.cpp	moved	Archived old monolithic implementation instead of deleting it.
+2	move	server/MySEQ.server.vcxproj.user	archive/server-legacy/files/vs-generated/MySEQ.server.vcxproj.user	moved	Per-user Visual Studio settings were archived for historical completeness.
+2	move	server/MySEQ.server.aps	archive/server-legacy/files/vs-generated/MySEQ.server.aps	moved	Generated Visual Studio resource editor artifact archived for completeness.
+

@@ -24,7 +24,7 @@ help:
 	@echo "   Example: VER=1.19.1 make release"
 
 
-RELFILES += myseqserver.exe myseqserver.ini ServerReleaseNotes.html
+RELFILES += server.exe myseqserver.ini ServerReleaseNotes.html
 
 .PHONY : release
 release: $(RELFILES)

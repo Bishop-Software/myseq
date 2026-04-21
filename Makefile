@@ -45,7 +45,7 @@ RELFILES += client/cfg/Classes.txt
 RELFILES += client/cfg/ConLevels.Ini
 RELFILES += client/maps/default.txt
 
-RELFILES += server/myseqserver.exe
+RELFILES += server/server.exe
 RELFILES += server/myseqserver.ini
 
 RELNAME = releases/myseq-v$(VER).msi
