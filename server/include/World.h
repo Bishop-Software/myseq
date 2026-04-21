@@ -20,13 +20,9 @@
 
 #pragma once
 
-
-
 #include "Common.h"
 
 #include "IniReader.h"
-
- 
 
 #pragma pack(push, 1)
 
@@ -34,87 +30,112 @@ struct worldBuffer_t
 
 {
 
-	BYTE hour;
+    BYTE hour;
 
-	BYTE minute;
+    BYTE minute;
 
-	BYTE day;
+    BYTE day;
 
-	BYTE month;
+    BYTE month;
 
-	DWORD year;
+    DWORD year;
 
-	UINT flags;
-
+    UINT flags;
 };
 
- 
-
-#pragma pack(pop) 
+#pragma pack(pop)
 
 class World
 
 {
 
-public:
+  public:
+    enum offset_types
+    {
+        OT_hour,
+        OT_minute,
+        OT_day,
+        OT_month,
+        OT_year,
+        OT_max
+    };
 
-	enum offset_types { OT_hour, OT_minute, OT_day, OT_month, OT_year, OT_max };
+    UINT offsets[(UINT)World::offset_types::OT_max]{};
 
-	UINT offsets[(UINT)World::offset_types::OT_max]{};
+    UINT largestOffset;
 
-	UINT largestOffset;
+    string offsetNames[(UINT)World::offset_types::OT_max];
 
-	string offsetNames[(UINT)World::offset_types::OT_max];
+    vector<char> rawBuffer;
 
-	vector<char> rawBuffer;
+    worldBuffer_t tempWorldBuffer{};
 
-	worldBuffer_t tempWorldBuffer{};
+    vector<worldBuffer_t> worldList;
 
-	vector<worldBuffer_t> worldList;
+  private:
+    string extractRawString(World::offset_types ot)
+    {
+        return string(&rawBuffer[World::offsets[(UINT)ot]]);
+    }
 
-	
+    float extractRawFloat(World::offset_types ot)
+    {
+        return *((float *)&rawBuffer[World::offsets[(UINT)ot]]);
+    }
 
-private:
+    DWORD extractRawDWord(World::offset_types ot)
+    {
+        return *((DWORD *)&rawBuffer[World::offsets[(UINT)ot]]);
+    }
 
-	string extractRawString(World::offset_types ot)	    { return string(&rawBuffer[World::offsets[(UINT)ot]]); }
+    WORD extractRawWord(World::offset_types ot)
+    {
+        return *((WORD *)&rawBuffer[World::offsets[(UINT)ot]]);
+    }
 
-	float extractRawFloat(World::offset_types ot)		{ return *((float*)&rawBuffer[World::offsets[(UINT)ot]]); }
+    BYTE extractRawByte(World::offset_types ot)
+    {
+        return *((BYTE *)&rawBuffer[World::offsets[(UINT)ot]]);
+    }
 
-	DWORD extractRawDWord(World::offset_types ot)       { return *((DWORD*)&rawBuffer[World::offsets[(UINT)ot]]); }
+    int extractRawInt(World::offset_types ot)
+    {
+        return *((int *)&rawBuffer[World::offsets[(UINT)ot]]);
+    }
 
-	WORD extractRawWord(World::offset_types ot)		    { return *((WORD*)&rawBuffer[World::offsets[(UINT)ot]]); }
+  public:
+    World(void);
 
-	BYTE extractRawByte(World::offset_types ot)		    { return *((BYTE*)&rawBuffer[World::offsets[(UINT)ot]]); }
+    void init(IniReaderInterface *ir_intf);
 
-	int extractRawInt(World::offset_types ot)			{ return *((int*)&rawBuffer[World::offsets[(UINT)ot]]); }
+    void setOffset(World::offset_types ot, int value, string name);
 
-	
+    void packWorldBuffer(UINT flags);
 
-public:	
+    /* when you are done filling out a NetBuffer, push it for shipping across the network */
 
-	World(void);
+    void pushNetBuffer()
+    {
+        World::worldList.push_back(tempWorldBuffer);
+    }
 
-	void init(IniReaderInterface* ir_intf);
+    UINT getNetBufferSize()
+    {
+        return (UINT)World::worldList.size();
+    }
 
-	void setOffset(World::offset_types ot, int value, string name);
+    worldBuffer_t *getNetBufferStart()
+    {
+        return &World::worldList.front();
+    }
 
-	void packWorldBuffer(UINT flags);
+    /* when you are done shipping all the data across the network, reset/clear the NetBuffers */
 
-	/* when you are done filling out a NetBuffer, push it for shipping across the network */
+    void clearNetBuffer()
+    {
+        World::worldList.clear();
+    }
 
-	void pushNetBuffer()						{ World::worldList.push_back(tempWorldBuffer); }
-
-	UINT getNetBufferSize()						{ return (UINT) World::worldList.size(); }
-
-	worldBuffer_t* getNetBufferStart()		{ return &World::worldList.front(); }
-
-	/* when you are done shipping all the data across the network, reset/clear the NetBuffers */
-
-	void clearNetBuffer()						{ World::worldList.clear(); }
-
-private:
-
-	bool race8{};
-
+  private:
+    bool race8{};
 };
-

@@ -18,10 +18,7 @@
 
   ==============================================================================*/
 
-
 #pragma once
-
-
 
 #include "Common.h"
 
@@ -41,138 +38,134 @@ class NetworkServerInterface
 
 {
 
-public:
+  public:
+    virtual ~NetworkServerInterface() = default;
 
-	virtual UINT current_offset(int type) = 0;
+    virtual UINT current_offset(int type) = 0;
 };
 
 class NetworkServer : public NetworkServerInterface
 
 {
 
-public:
+  public:
+    enum offset_types
+    {
+        OT_zonename,
+        OT_spawnlist,
+        OT_self,
+        OT_target,
+        OT_ground,
+        OT_world,
+        OT_max
+    };
 
-	enum offset_types { OT_zonename, OT_spawnlist, OT_self, OT_target, OT_ground, OT_world, OT_max };
+  private:
+    UINT port;
 
+    SOCKET sockListener;
 
-private:
+    SOCKET sockClient;
 
-	UINT port;
+    struct sockaddr sockAddr;
 
-	SOCKET sockListener;
+    struct sockaddr_in *psockAddrIn;
 
-	SOCKET sockClient;
+    int sockAddrSize;
 
-	struct sockaddr sockAddr;
+    int clientRequest;
 
-	struct sockaddr_in* psockAddrIn;
+    bool change_process;
 
-	int sockAddrSize;
+    int loopCount;
 
-	int clientRequest;
+    QWORD offsets[OT_max];
 
-	bool change_process;
+    bool quickInfo;
 
-	int loopCount;
+    string zoneName;
 
-	QWORD offsets[OT_max];
+    DWORD LastProcess;
 
-	bool quickInfo;
+    Spawn spawnParser;
 
-	string zoneName;
+    Item itemParser;
 
-	DWORD LastProcess;
+    World worldParser;
 
-	Spawn spawnParser;
+  public:
+    // Bit flags (in clientRequest) determining what data the client is requesting. See client's Structures.cs.
 
-	Item itemParser;
+    enum inc_packet_types : int
 
-	World worldParser;
+    {
 
+        IPT_zone = 0x01,
 
+        IPT_self = 0x02,
 
-public:	
+        IPT_target = 0x04,
 
-	// Bit flags (in clientRequest) determining what data the client is requesting. See client's Structures.cs.
+        IPT_spawns = 0x08,
 
-	enum inc_packet_types : int
+        IPT_ground = 0x10,
 
-	{
+        IPT_getproc = 0x20,
 
-		IPT_zone =		0x01,
+        IPT_setproc = 0x40,
 
-		IPT_self =		0x02,
+        IPT_world = 0x80
+    };
 
-		IPT_target =	0x04,
+    // The type of element we are sending back to client. Lives in the 'flags' field of the outgoing packets.
 
-		IPT_spawns =	0x08,
+    enum out_packet_types : int
 
-		IPT_ground =	0x10,
+    {
 
-		IPT_getproc =	0x20,
+        OPT_spawns = 0x00,
 
-		IPT_setproc =	0x40,
+        OPT_target = 0x01,
 
-		IPT_world =		0x80
+        OPT_zone = 0x04,
 
-	};
+        OPT_ground = 0x05,
 
-	
+        OPT_process = 0x06,
 
-	// The type of element we are sending back to client. Lives in the 'flags' field of the outgoing packets.
+        OPT_world = 0x08,
 
-	enum out_packet_types : int
+        OPT_self = 0xFD
+    };
 
-	{
+  public:
+    HWND hwnd;
+    HWND h_MySEQServer;
+    NetworkServer();
 
-		OPT_spawns =	0x00,
+    ~NetworkServer() override;
 
-		OPT_target =	0x01,
+    void listIPAddresses();
 
-		OPT_zone =		0x04,
+    bool openListenerSocket(bool service = false);
 
-		OPT_ground =	0x05,
+    void closeListenerSocket();
 
-		OPT_process =	0x06,
+    void openClientSocket();
 
-		OPT_world =		0x08,
+    void closeClientSocket();
 
-		OPT_self =		0xFD
+    void setOffset(offset_types ot, QWORD value);
 
-	};
+    void init(IniReaderInterface *ir_intf);
 
+    void enterReceiveLoop(MemReaderInterface *mr_intf);
 
+    bool processReceivedData(MemReaderInterface *mr_intf);
 
-public:
-	HWND hwnd;
-	HWND h_MySEQServer;
-	NetworkServer();
+    bool requestContains(inc_packet_types pt);
 
-	~NetworkServer(void);
+    string getCharName(MemReaderInterface *mr_intf);
 
-	void listIPAddresses();
-
-	bool openListenerSocket(bool service = false);
-
-	void closeListenerSocket();
-
-	void openClientSocket();
-
-	void closeClientSocket();
-
-	void setOffset(offset_types ot, QWORD value);
-
-	void init(IniReaderInterface* ir_intf);	
-
-	void enterReceiveLoop(MemReaderInterface* mr_intf);
-
-	bool processReceivedData(MemReaderInterface* mr_intf);
-
-	bool requestContains(inc_packet_types pt);
-
-	string getCharName(MemReaderInterface* mr_intf);
-
-	UINT current_offset(int type);
-
+    UINT current_offset(int type) override;
 };
-

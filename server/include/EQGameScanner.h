@@ -28,23 +28,23 @@
 
 class EQGameScanner
 {
-public:
-	EQGameScanner();
-	~EQGameScanner();
+  public:
+    EQGameScanner();
+    ~EQGameScanner();
 
-public:
-	bool executableExists() const;
-	void setExe(TCHAR* str);
-	DWORD findEQPointerOffset(DWORD startAddress, std::size_t blockSize, const PBYTE byteMask, const PCHAR charMask);
-	DWORD findEQStructureOffset(DWORD startAddress, std::size_t blockSize, const PBYTE byteMask, const PCHAR charMask, const QWORD baseEQPointerAddress);
-	bool ScanExecutable(HWND hDlg, IniReaderInterface* ir_intf, NetworkServerInterface* net_intf, bool write_out = false);
-	void ScanSecondary(HWND hDlg, IniReaderInterface* ir_intf, NetworkServerInterface* net_intf);
+  public:
+    bool executableExists() const;
+    void setExe(TCHAR *str);
+    DWORD findEQPointerOffset(DWORD startAddress, std::size_t blockSize, const PBYTE byteMask, const PCHAR charMask);
+    DWORD findEQStructureOffset(DWORD startAddress, std::size_t blockSize, const PBYTE byteMask, const PCHAR charMask, const QWORD baseEQPointerAddress);
+    bool ScanExecutable(HWND hDlg, IniReaderInterface *ir_intf, NetworkServerInterface *net_intf, bool write_out = false);
+    void ScanSecondary(HWND hDlg, IniReaderInterface *ir_intf, NetworkServerInterface *net_intf);
 
-private:
-	bool compareData(PBYTE data, PBYTE byteMask, PCHAR charMask);
+  private:
+    bool compareData(PBYTE data, PBYTE byteMask, PCHAR charMask);
 
-private:
-	std::string executablePath;
+  private:
+    std::string executablePath;
 };
 
 #endif // EQGAMESCANNER_H

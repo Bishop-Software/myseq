@@ -34,8 +34,6 @@
 
 #pragma once
 
-
-
 #include <windows.h>
 
 #include <string>
@@ -54,75 +52,64 @@
 
 #include <cmath>
 
-
-
 using namespace std;
-
-
 
 #define EXCLEV_WARNING 1
 
 #define EXCLEV_ERROR 2
 
-
-
 struct ServerRuntimeState
 
 {
 
-	bool debug_mode;
+    bool debug_mode;
 
-	bool console_mode;
+    bool console_mode;
 
-	bool services;
+    bool services;
 
-	bool otherini;
+    bool otherini;
 
-	int server_status;
+    int server_status;
 
-	int check_delay;
+    int check_delay;
 
-	bool running;
+    bool running;
 
-	bool service_running;
+    bool service_running;
 
-	ServerRuntimeState()
+    ServerRuntimeState()
 
-		: debug_mode(false),
+        : debug_mode(false),
 
-		  console_mode(false),
+          console_mode(false),
 
-		  services(false),
+          services(false),
 
-		  otherini(false),
+          otherini(false),
 
-		  server_status(0),
+          server_status(0),
 
-		  check_delay(0),
+          check_delay(0),
 
-		  running(false),
+          running(false),
 
-		  service_running(false)
+          service_running(false)
 
-	{
-
-	}
-
+    {
+    }
 };
-
-
 
 class Exception : public string
 
 {
 
-private:
+  private:
+    int level;
 
-	int level;
-
-public:
-
-	Exception(int l, string s) : level(l), string(s){;}
-
+  public:
+    Exception(int l, string s) : level(l), string(s)
+    {
+        ;
+    }
 };
-

@@ -20,8 +20,6 @@
 
 #pragma once
 
-
-
 #include "Common.h"
 
 #include "MemReader.h"
@@ -32,85 +30,81 @@
 
 #include "World.h"
 
-
-
 class Debugger
 
 {
 
-public:
+  public:
+    enum offset_types
+    {
+        OT_zonename,
+        OT_spawnlist,
+        OT_self,
+        OT_target,
+        OT_ground,
+        OT_world,
+        OT_max
+    };
 
-	enum offset_types { OT_zonename, OT_spawnlist, OT_self, OT_target, OT_ground, OT_world, OT_max };
+  private:
+    Spawn spawnParser;
 
+    Item itemParser;
 
+    World worldParser;
 
-private:
+    QWORD offsets[OT_max]{};
 
-	Spawn spawnParser;
+    string ptrNames[OT_max];
 
-	Item itemParser;
+    void init(IniReaderInterface *ir_intf);
 
-	World worldParser;
+    void displayCurrentOffsets();
 
-	QWORD offsets[OT_max]{};
+    bool setOffset(offset_types ot, QWORD value);
 
-	string ptrNames[OT_max];
+    void setOffset(offset_types ot, QWORD value, string ptrName);
 
-	
+    void setOffset(bool primary, string userInput);
 
-	void init(IniReaderInterface* ir_intf);
+    void printMenu();
 
-	void displayCurrentOffsets();
+    void examineRawMemory(MemReaderInterface *mr_intf, offset_types ot);
 
-	bool setOffset(offset_types ot, QWORD value);
+    void processSpawn(MemReaderInterface *mr_intf, offset_types ot);
 
-	void setOffset(offset_types ot, QWORD value, string ptrName);
+    void walkSpawnList(MemReaderInterface *mr_intf, offset_types ot, bool reverse);
 
-	void setOffset(bool primary, string userInput);
+    void scanForPtr(MemReaderInterface *mr_intf, QWORD pSearch, QWORD pStart, QWORD size);
 
-	void printMenu();
+    void scanForString(MemReaderInterface *mr_intf, offset_types ot, QWORD size, string searchStr);
 
-	void examineRawMemory(MemReaderInterface* mr_intf, offset_types ot);
+    void scanForWorldFromDate(MemReaderInterface *mr_intf, offset_types ot, QWORD size, string args);
 
-	void processSpawn(MemReaderInterface* mr_intf, offset_types ot);
+    void scanForUINT(MemReaderInterface *mr_intf, QWORD pStart, QWORD size, UINT length, string args);
 
-	void walkSpawnList(MemReaderInterface* mr_intf, offset_types ot, bool reverse);
+    void showProcesses(MemReaderInterface *mr_intf, string processName);
 
-	void scanForPtr(MemReaderInterface* mr_intf, QWORD pSearch, QWORD pStart, QWORD size);
+    void scanForFloatFromTarget(MemReaderInterface *mr_intf, string args);
 
-	void scanForString(MemReaderInterface* mr_intf, offset_types ot, QWORD size, string searchStr);
+    void scanForFloatFromSelf(MemReaderInterface *mr_intf, string args);
 
-	void scanForWorldFromDate(MemReaderInterface* mr_intf, offset_types ot, QWORD size, string args);
+    void scanForUINTFromSelf(MemReaderInterface *mr_intf, QWORD size, string args);
 
-	void scanForUINT(MemReaderInterface* mr_intf, QWORD pStart, QWORD size, UINT length, string args);
+    void scanForBYTEFromTarget(MemReaderInterface *mr_intf, QWORD size, string args);
 
-	void showProcesses(MemReaderInterface* mr_intf, string processName);
+    void scanForBYTEFromSelf(MemReaderInterface *mr_intf, QWORD size, string args);
 
-	void scanForFloatFromTarget(MemReaderInterface* mr_intf, string args);
+    void scanForFloatFromAddress(MemReaderInterface *mr_intf, string args);
 
-	void scanForFloatFromSelf(MemReaderInterface* mr_intf, string args);
+    void scanForFloat(MemReaderInterface *mr_intf, string args, QWORD pStart, bool yankPstart);
 
-	void scanForUINTFromSelf(MemReaderInterface* mr_intf, QWORD size, string args);
+    int tokenizeString(string input, vector<string> &tokens);
 
-	void scanForBYTEFromTarget(MemReaderInterface* mr_intf, QWORD size, string args);
+    int tokenizeDate(string input, vector<string> &tokens);
 
-	void scanForBYTEFromSelf(MemReaderInterface* mr_intf, QWORD size, string args);
+  public:
+    Debugger();
 
-	void scanForFloatFromAddress(MemReaderInterface* mr_intf, string args);
-
-	void scanForFloat(MemReaderInterface* mr_intf, string args, QWORD pStart, bool yankPstart);
-
-	int  tokenizeString(string input, vector<string>& tokens);
-
-	int  tokenizeDate(string input, vector<string>& tokens);
-
-	
-
-public:
-
-	Debugger();
-
-	void enterDebugLoop(MemReaderInterface* mr_intf, IniReaderInterface* ir_intf);
-
+    void enterDebugLoop(MemReaderInterface *mr_intf, IniReaderInterface *ir_intf);
 };
-

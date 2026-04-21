@@ -20,8 +20,6 @@
 
 #pragma once
 
-
-
 #include "Common.h"
 
 #include "IniReader.h"
@@ -32,63 +30,75 @@
 
 typedef uint64_t QWORD;
 
-
-
 #pragma pack(push, 1)
 
 struct netBuffer_t
 
 {
 
-	char name[30];
+    char name[30];
 
-	float x,y,z;
+    float x, y, z;
 
-	float heading, speed;
+    float heading, speed;
 
-	UINT id;
+    UINT id;
 
-	UINT owner;
+    UINT owner;
 
-	BYTE type, _class;
+    BYTE type, _class;
 
-	UINT race;
+    UINT race;
 
-	BYTE level, hidden;
+    BYTE level, hidden;
 
-	UINT primary;
+    UINT primary;
 
-	UINT offhand;
+    UINT offhand;
 
-	char lastName[22];
+    char lastName[22];
 
-	UINT flags;
-
+    UINT flags;
 };
 
 #pragma pack(pop)
-
-
 
 class Spawn
 
 {
 
-public:
+  public:
+    enum offset_types
+    {
+        OT_name,
+        OT_lastname,
+        OT_x,
+        OT_y,
+        OT_z,
+        OT_speed,
+        OT_heading,
 
-	enum offset_types { OT_name, OT_lastname, OT_x, OT_y, OT_z, OT_speed, OT_heading,
+        OT_id,
+        OT_owner,
+        OT_race,
+        OT_class,
+        OT_type,
+        OT_level,
+        OT_hidden,
 
-						OT_id, OT_owner, OT_race, OT_class, OT_type, OT_level, OT_hidden,
-						
-						OT_primary, OT_offhand, 
+        OT_primary,
+        OT_offhand,
 
-						OT_prev, OT_next, OT_max };
+        OT_prev,
+        OT_next,
+        OT_max
+    };
 
-	UINT largestOffset;
+    UINT largestOffset;
 
-	vector<char> rawBuffer;
+    vector<char> rawBuffer;
 
-	/*
+    /*
 
 	BYTES_TO_STRING(NameOffset, s, send->Name, 30);
 
@@ -118,83 +128,115 @@ public:
 
 	*/
 
-	netBuffer_t tempNetBuffer{};
+    netBuffer_t tempNetBuffer{};
 
-	vector<netBuffer_t> spawnList;
+    vector<netBuffer_t> spawnList;
 
-	
+    //string name, lastname;
 
-	//string name, lastname;
+    //float x,y,z;
 
-	//float x,y,z;
+    //float speed, heading;
 
-	//float speed, heading;
+    //UINT id, race;
 
-	//UINT id, race;
+    //BYTE _class, type, level, hidden;
 
-	//BYTE _class, type, level, hidden;
+  private:
+    UINT pSpawnZero{};
 
+    string extractRawString(offset_types ot)
+    {
+        return string(&rawBuffer[offsets[ot]]);
+    }
 
+    float extractRawFloat(offset_types ot)
+    {
+        return *((float *)&rawBuffer[offsets[ot]]);
+    }
 
-private:
+    DWORD extractRawDWord(offset_types ot)
+    {
+        return *((DWORD *)&rawBuffer[offsets[ot]]);
+    }
 
-	UINT pSpawnZero{};
+    QWORD extractRawQWord(offset_types ot)
+    {
+        return *((QWORD *)&rawBuffer[offsets[ot]]);
+    }
 
-	string extractRawString(offset_types ot)	{ return string(&rawBuffer[offsets[ot]]); }
+    WORD extractRawWord(offset_types ot)
+    {
+        return *((WORD *)&rawBuffer[offsets[ot]]);
+    }
 
-	float extractRawFloat(offset_types ot)		{ return *((float*) &rawBuffer[offsets[ot]]); }
+    int extractRawInt(offset_types ot)
+    {
+        return *((int *)&rawBuffer[offsets[ot]]);
+    }
 
-	DWORD extractRawDWord(offset_types ot)		{ return *((DWORD*) &rawBuffer[offsets[ot]]); }
+  public:
+    BYTE extractRawByte(offset_types ot)
+    {
+        return *((BYTE *)&rawBuffer[offsets[ot]]);
+    }
 
-	QWORD extractRawQWord(offset_types ot)      { return *((QWORD*)&rawBuffer[offsets[ot]]); }
+    UINT offsets[OT_max]{};
 
-	WORD extractRawWord(offset_types ot)		{ return *((WORD*) &rawBuffer[offsets[ot]]); }
+    string ptrNames[OT_max];
 
-	int extractRawInt(offset_types ot)			{ return *((int*)	&rawBuffer[offsets[ot]]); }
+    Spawn(void);
 
-public:
+    void setOffset(offset_types ot, UINT value, string ptrName);
 
-	BYTE extractRawByte(offset_types ot)		{ return *((BYTE*)  &rawBuffer[offsets[ot]]); }
+    void init(IniReaderInterface *ir_intf);
 
-	UINT offsets[OT_max]{};
+    void packNetBufferStrings(UINT flags, string firstname, string lastname);
 
-	string ptrNames[OT_max];
+    void packNetBufferRaw(UINT flags, QWORD _this);
 
-	Spawn(void);
+    void packNetBufferEmpty(UINT flags, QWORD _this);
 
-	void setOffset(offset_types ot, UINT value, string ptrName);
+    /* when you are done filling out a NetBuffer, push it for shipping across the network */
 
-	void init(IniReaderInterface* ir_intf);
+    void pushNetBuffer()
+    {
+        spawnList.push_back(tempNetBuffer);
+    }
 
-	void packNetBufferStrings(UINT flags, string firstname, string lastname);
+    UINT getNetBufferSize()
+    {
+        return (UINT)spawnList.size();
+    }
 
-	void packNetBufferRaw(UINT flags, QWORD _this);
+    netBuffer_t *getNetBufferStart()
+    {
+        return &spawnList.front();
+    }
 
-	void packNetBufferEmpty(UINT flags, QWORD _this);
+    /* when you are done shipping all the data across the network, reset/clear the NetBuffers */
 
-	/* when you are done filling out a NetBuffer, push it for shipping across the network */
+    void clearNetBuffer()
+    {
+        spawnList.clear();
+    }
 
-	void pushNetBuffer()						{ spawnList.push_back(tempNetBuffer); }
+    QWORD extractNextPointer()
+    {
+        return extractRawQWord(OT_next);
+    }
 
-	UINT getNetBufferSize()						{ return (UINT) spawnList.size(); }
+    QWORD extractPrevPointer()
+    {
+        return extractRawQWord(OT_prev);
+    }
 
-	netBuffer_t* getNetBufferStart()			{ return &spawnList.front(); }
+    /* convert other structures into spawn structures for shipping across the network */
 
-	/* when you are done shipping all the data across the network, reset/clear the NetBuffers */
+    void packNetBufferFrom(Item item);
 
-	void clearNetBuffer()						{ spawnList.clear(); }
+    void packNetBufferWorld(World world);
 
-	QWORD extractNextPointer()					{ return extractRawQWord(OT_next); }
-
-	QWORD extractPrevPointer()					{ return extractRawQWord(OT_prev); }
-
-	/* convert other structures into spawn structures for shipping across the network */
-
-	void packNetBufferFrom(Item item);
-
-	void packNetBufferWorld(World world);
-private:
-	bool race8{};
-
+  private:
+    bool race8{};
 };
-

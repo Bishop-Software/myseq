@@ -24,27 +24,25 @@
 
 #include <Psapi.h>
 
-
-
 // Runtime debug macros
 
-#define RTDEBUG(...) if (debug) cout << __VA_ARGS__ << endl
+#define RTDEBUG(...) \
+    if (debug)       \
+    cout << __VA_ARGS__ << endl
 
-#define TO_LOWER(str) (transform(str.begin(), str.end(), str.begin(), (int(*)(int))tolower))
+#define TO_LOWER(str) (transform(str.begin(), str.end(), str.begin(), (int (*)(int))tolower))
 
 typedef uint64_t QWORD;
 
-
-
 MemReader::MemReader() :
 
-	currentEQProcessID(0),
+                         currentEQProcessID(0),
 
-	currentEQProcessHandle(nullptr),
+                         currentEQProcessHandle(nullptr),
 
-	currentEQProcessBaseAddress(0x140000000),
+                         currentEQProcessBaseAddress(0x140000000),
 
-	readCount(0)
+                         readCount(0)
 
 {
 }
@@ -53,115 +51,91 @@ void MemReader::resetProcessState()
 
 {
 
-	currentEQProcessHandle = nullptr;
+    currentEQProcessHandle = nullptr;
 
-	currentEQProcessID = 0;
+    currentEQProcessID = 0;
 
-	currentEQProcessBaseAddress = 0x140000000;
+    currentEQProcessBaseAddress = 0x140000000;
 
-	originalFilename.clear();
+    originalFilename.clear();
 
-	readCount = 0;
-
+    readCount = 0;
 }
-
-
 
 MemReader::~MemReader()
 
 {
 
-	closeProcess();
-
+    closeProcess();
 }
-
-
 
 bool MemReader::isValid()
 
 {
-	if (currentEQProcessID == 0)
-		return false;
+    if (currentEQProcessID == 0)
+        return false;
 
-	return ( validateProcess(false) );
-
+    return (validateProcess(false));
 }
-
-
 
 DWORD MemReader::getCurrentPID()
 
 {
 
-	return currentEQProcessID;
-
+    return currentEQProcessID;
 }
 
 QWORD MemReader::getCurrentBaseAddress()
 
 {
 
-	return currentEQProcessBaseAddress;
-
+    return currentEQProcessBaseAddress;
 }
 
 HANDLE MemReader::getCurrentHandle()
 {
 
-	return currentEQProcessHandle;
-
+    return currentEQProcessHandle;
 }
 
 void MemReader::enableDebugPrivileges()
 
 {
 
-	// Allows this process to peek into other another processes memory space.
+    // Allows this process to peek into other another processes memory space.
 
-	TOKEN_PRIVILEGES TP, OldTP;
+    TOKEN_PRIVILEGES TP, OldTP;
 
-	LUID ALUID;
+    LUID ALUID;
 
-	HANDLE hToken;
+    HANDLE hToken;
 
-	DWORD Bufferlen;
+    DWORD Bufferlen;
 
+    OpenProcessToken(GetCurrentProcess(), TOKEN_ADJUST_PRIVILEGES ^ TOKEN_QUERY, &hToken);
 
+    LookupPrivilegeValue(nullptr, SE_DEBUG_NAME, &ALUID);
 
-	OpenProcessToken(GetCurrentProcess(), TOKEN_ADJUST_PRIVILEGES ^ TOKEN_QUERY, &hToken);
+    TP.PrivilegeCount = 1;
 
-	LookupPrivilegeValue(nullptr, SE_DEBUG_NAME, &ALUID);
+    TP.Privileges[0].Luid = ALUID;
 
+    TP.Privileges[0].Attributes = SE_PRIVILEGE_ENABLED;
 
+    AdjustTokenPrivileges(hToken, false, &TP, sizeof(OldTP), &OldTP, &Bufferlen);
 
-	TP.PrivilegeCount = 1;
-
-	TP.Privileges[0].Luid = ALUID;
-
-	TP.Privileges[0].Attributes = SE_PRIVILEGE_ENABLED;
-
-
-
-	AdjustTokenPrivileges(hToken, false, &TP, sizeof(OldTP), &OldTP, &Bufferlen);
-
-	CloseHandle(hToken);
-
+    CloseHandle(hToken);
 }
-
-
 
 /* Find the first process to match the given filename */
 
 bool MemReader::openFirstProcess(string filename, bool debug)
 
 {
-	closeProcess();
+    closeProcess();
 
-	return openProcess(filename, true, debug);
-
+    return openProcess(filename, true, debug);
 }
-
-
 
 /* Find the next process to match the given filename */
 
@@ -169,13 +143,8 @@ bool MemReader::openNextProcess(string filename, bool debug)
 
 {
 
-	return openProcess(filename, false, debug);
-
+    return openProcess(filename, false, debug);
 }
-
-
-
-
 
 /* Find the first process to match the given filename */
 
@@ -183,472 +152,413 @@ bool MemReader::openProcess(string filename, bool first, bool debug)
 
 {
 
-	HANDLE hProcessSnap = nullptr;
+    HANDLE hProcessSnap = nullptr;
 
-	PROCESSENTRY32 pe32 = {0}; 
+    PROCESSENTRY32 pe32 = {0};
 
-	bool okToAttach = first;
+    bool okToAttach = first;
 
-	bool rtn = false;
+    bool rtn = false;
 
-	
+    //  Fill in the size of the structure before using it.
 
-	//  Fill in the size of the structure before using it. 
+    pe32.dwSize = sizeof(PROCESSENTRY32);
 
-	pe32.dwSize = sizeof(PROCESSENTRY32); 
+    RTDEBUG("Looking for process with name: " << filename);
 
-		
+    TO_LOWER(filename);
 
-	RTDEBUG("Looking for process with name: " << filename);
+    //  Take a snapshot of all processes in the system.
 
-	TO_LOWER(filename);
+    hProcessSnap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
 
-	
+    if (hProcessSnap == INVALID_HANDLE_VALUE)
 
-	//  Take a snapshot of all processes in the system. 
+        return false;
 
-	hProcessSnap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0); 
+    RTDEBUG("hProcessSnap is 0x" << hex << hProcessSnap);
 
-	if (hProcessSnap == INVALID_HANDLE_VALUE)
+    // Walk thru each process looking for the given filename
 
-		return false;
+    if (Process32First(hProcessSnap, &pe32))
 
-	RTDEBUG("hProcessSnap is 0x" << hex << hProcessSnap);
+    {
 
-	
+        do
 
-	// Walk thru each process looking for the given filename
+        {
 
-	if (Process32First(hProcessSnap, &pe32))
+            string procExe(pe32.szExeFile);
 
-	{ 
+            RTDEBUG("->Detected process with name: " << procExe);
 
-		do 
+            TO_LOWER(procExe);
 
-		{ 
+            if (procExe.find(filename.c_str()) != string::npos)
 
-			string procExe(pe32.szExeFile);
+            {
 
-			RTDEBUG("->Detected process with name: " << procExe);
-
-			TO_LOWER(procExe);
-
-			
-
-			if (procExe.find(filename.c_str()) != string::npos )
-
-			{
-
-				/* During our walk thru matching processes, only attach to
+                /* During our walk thru matching processes, only attach to
 
 				   a PID after we have seen our current PID. If this is our
 
 				   initial PID, just attach immediately */
 
-				if (!okToAttach)
+                if (!okToAttach)
 
                 {
 
-					RTDEBUG("->Match found (PID:0x" << pe32.th32ProcessID << "), but we are in 'Next' mode. Continuing search...");
+                    RTDEBUG("->Match found (PID:0x" << pe32.th32ProcessID << "), but we are in 'Next' mode. Continuing search...");
 
-					
+                    if (pe32.th32ProcessID == currentEQProcessID)
 
-					if (pe32.th32ProcessID == currentEQProcessID)
+                        okToAttach = true;
 
-						okToAttach = true;
+                    //	currentEQProcessHandle = OpenProcess(PROCESS_VM_READ, false, currentEQProcessID);
 
-					//	currentEQProcessHandle = OpenProcess(PROCESS_VM_READ, false, currentEQProcessID);
-						
-					//	currentEQProcessBaseAddress = GetModuleBaseAddress( pe32.th32ProcessID, pe32.szExeFile);
+                    //	currentEQProcessBaseAddress = GetModuleBaseAddress( pe32.th32ProcessID, pe32.szExeFile);
 
+                    continue;
+                }
 
-					continue;
-					
+                // We found a matching process that we are allowed to open
 
-				}
+                RTDEBUG("->Match found (PID:0x" << pe32.th32ProcessID << "). Attempting to attach...");
 
-					
+                HANDLE processHandle = OpenProcess(PROCESS_VM_READ | PROCESS_QUERY_INFORMATION, false, pe32.th32ProcessID);
 
-				// We found a matching process that we are allowed to open
+                if (processHandle)
 
-				RTDEBUG("->Match found (PID:0x" << pe32.th32ProcessID << "). Attempting to attach...");
+                {
 
-				HANDLE processHandle = OpenProcess(PROCESS_VM_READ|PROCESS_QUERY_INFORMATION, false, pe32.th32ProcessID);
+                    // Access granted. Stop searching and set 'current' values.
 
-				if (processHandle)
+                    RTDEBUG("-->Access granted.");
 
-				{
+                    closeProcess();
 
-					// Access granted. Stop searching and set 'current' values.
+                    currentEQProcessID = pe32.th32ProcessID;
 
-					RTDEBUG("-->Access granted.");
-					
-					closeProcess();
+                    currentEQProcessHandle = processHandle;
 
-					currentEQProcessID = pe32.th32ProcessID;
+                    currentEQProcessBaseAddress = GetModuleBaseAddress(pe32.th32ProcessID, pe32.szExeFile);
 
-					currentEQProcessHandle = processHandle;
+                    originalFilename = procExe;
 
-					currentEQProcessBaseAddress = GetModuleBaseAddress( pe32.th32ProcessID, pe32.szExeFile);
-					
-					originalFilename = procExe;
+                    rtn = true;
 
-					rtn = true;
+                    break;
+                }
 
-					break;
+                else
 
-				}
+                {
 
-				else
+                    // Access denied. Continue search
 
-				{
+                    RTDEBUG("-->Access denied.");
 
-					// Access denied. Continue search
+                    resetProcessState();
+                }
+            }
 
-					RTDEBUG("-->Access denied.");
+        }
 
-					resetProcessState();
+        while (hProcessSnap && Process32Next(hProcessSnap, &pe32));
+    }
 
-				}
+    if (hProcessSnap)
+        CloseHandle(hProcessSnap);
 
-			}
+    if (rtn)
+        cout << "MemReader: Found process ID " << dec << currentEQProcessID << " Base Address: 0x" << hex << currentEQProcessBaseAddress << endl;
+    else if (first)
+        cout << "MemReader: Failed to locate process '" << filename << "'" << endl;
 
-		} 
-
-		while (hProcessSnap && Process32Next(hProcessSnap, &pe32)); 
-
-	} 
-
-	if (hProcessSnap)
-		CloseHandle(hProcessSnap);
-
-	if (rtn)
-		cout << "MemReader: Found process ID " << dec << currentEQProcessID << " Base Address: 0x" << hex << currentEQProcessBaseAddress << endl;
-	else if (first)
-		cout << "MemReader: Failed to locate process '" << filename << "'" << endl;
-
-	return rtn;
+    return rtn;
 }
-
-
-
-
 
 void MemReader::closeProcess()
 
 {
 
-	if (currentEQProcessHandle)
+    if (currentEQProcessHandle)
 
-		CloseHandle(currentEQProcessHandle);
+        CloseHandle(currentEQProcessHandle);
 
-	resetProcessState();
-
+    resetProcessState();
 }
-
-
 
 bool MemReader::validateProcess(bool forceCheck)
 
 {
 
-	bool stillValid = true; // only return false if we check and fail
+    bool stillValid = true; // only return false if we check and fail
 
-	
+    // Every 100 checks, make sure the process is still around
+    // This is now called only once for each receive.
 
-	// Every 100 checks, make sure the process is still around
-	// This is now called only once for each receive.
+    readCount = (readCount + 1) % 100;
 
-	readCount = (readCount + 1) % 100;
+    if (forceCheck || (readCount == 2))
 
-	if ( forceCheck || (readCount == 2) )
+    {
 
-	{
+        HANDLE hProcessSnap = nullptr;
 
-		HANDLE         hProcessSnap = NULL; 
+        PROCESSENTRY32 pe32 = {0};
 
-		PROCESSENTRY32 pe32      = {0}; 
+        stillValid = false;
 
-		
+        //  Fill in the size of the structure before using it.
 
-		stillValid = false;
+        pe32.dwSize = sizeof(PROCESSENTRY32);
 
-	
+        //  Take a snapshot of all processes in the system.
 
-		//  Fill in the size of the structure before using it. 
+        hProcessSnap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
 
-		pe32.dwSize = sizeof(PROCESSENTRY32); 
+        // Walk thru each process looking for the process ID we had before
 
-	
+        if (Process32First(hProcessSnap, &pe32))
 
-		//  Take a snapshot of all processes in the system. 
+        {
 
-		hProcessSnap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0); 
+            do
 
-	
+            {
 
-		// Walk thru each process looking for the process ID we had before
+                if (currentEQProcessID != 0 && pe32.th32ProcessID == currentEQProcessID)
 
-		if (Process32First(hProcessSnap, &pe32))
+                {
 
-		{ 
+                    string procExe(pe32.szExeFile);
 
-			do 
+                    TO_LOWER(procExe);
 
-			{ 
+                    if (procExe == originalFilename)
 
-				if ( currentEQProcessID != 0 && pe32.th32ProcessID == currentEQProcessID )
+                    {
 
-				{
+                        stillValid = true;
+                    }
 
-					string procExe(pe32.szExeFile);
+                    break;
+                }
 
-					TO_LOWER(procExe);
+            }
 
-					
+            while (Process32Next(hProcessSnap, &pe32));
+        }
 
-					if ( procExe == originalFilename )
+        CloseHandle(hProcessSnap);
 
-					{
+        if (!stillValid)
 
-						stillValid = true;
+            closeProcess();
+    }
 
-					}
-
-					break;
-
-				}
-
-			}
-
-			while (Process32Next(hProcessSnap, &pe32)); 
-
-		} 
-
-		CloseHandle(hProcessSnap);
-
-		if ( !stillValid )
-
-			closeProcess();
-
-	} 
-
-	
-
-	return stillValid;
-
+    return stillValid;
 }
-
-
 
 QWORD MemReader::extractPointer(QWORD offset)
 
 {
 
-	QWORD rtn = 0;
+    QWORD rtn = 0;
 
-	SIZE_T bytesRead = 0;
+    SIZE_T bytesRead = 0;
 
-	if (!currentEQProcessHandle)
+    if (!currentEQProcessHandle)
 
-		return 0;
+        return 0;
 
-	if (!ReadProcessMemory(currentEQProcessHandle, (void*) offset, (void*) &rtn, sizeof(rtn), &bytesRead) || bytesRead != sizeof(rtn))
+    if (!ReadProcessMemory(currentEQProcessHandle, (void *)offset, (void *)&rtn, sizeof(rtn), &bytesRead) || bytesRead != sizeof(rtn))
 
-		return 0;
+        return 0;
 
-	return rtn;
-
+    return rtn;
 }
 
 QWORD MemReader::extractRAWPointer(QWORD offset)
 
 {
 
-	QWORD rtn = 0;
+    QWORD rtn = 0;
 
-	SIZE_T bytesRead = 0;
+    SIZE_T bytesRead = 0;
 
-	if (!currentEQProcessHandle)
+    if (!currentEQProcessHandle)
 
-		return 0;
+        return 0;
 
-	if (!ReadProcessMemory(currentEQProcessHandle, (void*) (offset - 0x140000000 + currentEQProcessBaseAddress), (void*) &rtn, sizeof(rtn), &bytesRead) || bytesRead != sizeof(rtn))
+    if (!ReadProcessMemory(currentEQProcessHandle, (void *)(offset - 0x140000000 + currentEQProcessBaseAddress), (void *)&rtn, sizeof(rtn), &bytesRead) || bytesRead != sizeof(rtn))
 
-		return 0;
+        return 0;
 
-	//cout << "offset " << offset << " currenteq " << currentEQProcessBaseAddress << endl;
+    //cout << "offset " << offset << " currenteq " << currentEQProcessBaseAddress << endl;
 
-	return rtn;
-
+    return rtn;
 }
-
-
 
 string MemReader::extractString(QWORD offset)
 {
-	char buffer[50];
+    char buffer[50];
 
-	memset(buffer, 0, 50);
+    memset(buffer, 0, 50);
 
-	if (!currentEQProcessHandle)
+    if (!currentEQProcessHandle)
 
-		return string();
+        return string();
 
-	ReadProcessMemory(currentEQProcessHandle, (void*) offset,(void*) buffer, 30, NULL);
+    ReadProcessMemory(currentEQProcessHandle, (void *)offset, (void *)buffer, 30, nullptr);
 
-	buffer[50 - 1] = 0;
+    buffer[50 - 1] = 0;
 
-	return (string)buffer;
+    return (string)buffer;
 }
 
 string MemReader::extractString2(QWORD offset)
 
 {
-	// This one is for extracting a string that must begin with an alphanumeric
-	// Zones always should begin with an alpha numeric
-	string rtn("");
+    // This one is for extracting a string that must begin with an alphanumeric
+    // Zones always should begin with an alpha numeric
+    string rtn("");
 
-	char buffer[50];
+    char buffer[50];
 
-	memset(buffer, 0, 50);
+    memset(buffer, 0, 50);
 
-	ReadProcessMemory(currentEQProcessHandle, (void*) offset,(void*) buffer, 30, NULL);
+    ReadProcessMemory(currentEQProcessHandle, (void *)offset, (void *)buffer, 30, nullptr);
 
-	if (isalnum(buffer[0]))
-		rtn = buffer;
+    if (isalnum(buffer[0]))
+        rtn = buffer;
 
-	return rtn;
-
+    return rtn;
 }
 
+bool MemReader::extractToBuffer(QWORD offset, char *buffer, UINT size)
+{
+    if (!currentEQProcessHandle || !buffer || size == 0)
+        return false;
 
-bool MemReader::extractToBuffer(QWORD offset, char* buffer, UINT size) {
-	if (!currentEQProcessHandle || !buffer || size == 0)
-		return false;
+    //better check if we can actually read this much memory... -eqmule 12/31 2014
+    //Basically if we ask ReadProcessMemory to read <size> bytes but the
+    //region we read from is smaller than <size> we end up in a scenario where we dont get ANY
+    //data read at all... tis fixes the bug where mobs wont show up on map for example...
+    //it also explains why client will work on one machine but not on another...
+    const int nSizeUpperBound = size;
+    BYTE *lpAddressToReadFrom = (BYTE *)offset;
+    MEMORY_BASIC_INFORMATION memInfo;
+    ZeroMemory(&memInfo, sizeof(MEMORY_BASIC_INFORMATION));
 
-	//better check if we can actually read this much memory... -eqmule 12/31 2014
-	//Basically if we ask ReadProcessMemory to read <size> bytes but the
-	//region we read from is smaller than <size> we end up in a scenario where we dont get ANY
-	//data read at all... tis fixes the bug where mobs wont show up on map for example...
-	//it also explains why client will work on one machine but not on another...
-	const int nSizeUpperBound = size;
-	BYTE* lpAddressToReadFrom = (BYTE*)offset;
-	MEMORY_BASIC_INFORMATION memInfo;
-	ZeroMemory(&memInfo, sizeof(MEMORY_BASIC_INFORMATION));
+    SIZE_T vret = VirtualQueryEx(currentEQProcessHandle, lpAddressToReadFrom, &memInfo, sizeof(MEMORY_BASIC_INFORMATION));
 
-	SIZE_T vret = VirtualQueryEx(currentEQProcessHandle, lpAddressToReadFrom, &memInfo, sizeof(MEMORY_BASIC_INFORMATION));
+    if (vret)
+    {
 
-	if (vret) {
+        int nBytesIntoRegion = (int)(lpAddressToReadFrom - (BYTE *)memInfo.BaseAddress);
+        int nBytesAwayFromEnd = (int)(memInfo.RegionSize - nBytesIntoRegion);
+        int ActualNumberOfBytesToRead = min(nSizeUpperBound, nBytesAwayFromEnd);
+        if (ActualNumberOfBytesToRead < (int)size)
+            size = ActualNumberOfBytesToRead;
+    }
 
-		int nBytesIntoRegion = (int)(lpAddressToReadFrom - (BYTE*)memInfo.BaseAddress);
-		int nBytesAwayFromEnd = (int)(memInfo.RegionSize - nBytesIntoRegion);
-		int ActualNumberOfBytesToRead = min(nSizeUpperBound, nBytesAwayFromEnd);
-		if(ActualNumberOfBytesToRead<(int)size)
-			size = ActualNumberOfBytesToRead;
-	}
+    if (size == 0)
+        return false;
 
-	if (size == 0)
-		return false;
+    bool rtn = false;
 
-	bool rtn = false;
+    rtn = (ReadProcessMemory(currentEQProcessHandle, (void *)offset, (void *)buffer, size, nullptr) != 0);
+    DWORD hmm = GetLastError();
+    if (rtn == false && hmm)
+    {
+        char *szError = 0;
+        FormatMessage(FORMAT_MESSAGE_ALLOCATE_BUFFER |
+                          FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS,
+                      nullptr,
+                      hmm,
+                      MAKELANGID(LANG_NEUTRAL, SUBLANG_DEFAULT),
+                      (LPTSTR)&szError,
+                      0,
+                      nullptr);
+        Sleep(0);
+    }
+    if (!rtn)
+        memset(buffer, 0, size);
 
-	rtn = (ReadProcessMemory(currentEQProcessHandle, (void*) offset,(void*) buffer, size, NULL) != 0);
-	DWORD hmm = GetLastError();
-	if(rtn==false && hmm) {
-		char *szError = 0;
-		FormatMessage(FORMAT_MESSAGE_ALLOCATE_BUFFER |
-			FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS,
-			NULL,
-			hmm,
-			MAKELANGID(LANG_NEUTRAL, SUBLANG_DEFAULT),
-			(LPTSTR) &szError,
-			0,
-			NULL);
-		Sleep(0);
-	}
-	if (!rtn)
-		memset(buffer, 0, size);
-
-	return rtn;
-
+    return rtn;
 }
-
-
 
 float MemReader::extractFloat(QWORD offset)
 
 {
 
-	float rtn = 0.0f;
+    float rtn = 0.0f;
 
-	if (!currentEQProcessHandle)
+    if (!currentEQProcessHandle)
 
-		return rtn;
+        return rtn;
 
-	ReadProcessMemory(currentEQProcessHandle, (void*) offset,(void*) &rtn, 4, NULL);
+    ReadProcessMemory(currentEQProcessHandle, (void *)offset, (void *)&rtn, 4, nullptr);
 
-	return rtn;
-
+    return rtn;
 }
 
 BYTE MemReader::extractBYTE(QWORD offset)
 
 {
 
-	BYTE rtn = 0;
+    BYTE rtn = 0;
 
-	if (!currentEQProcessHandle)
+    if (!currentEQProcessHandle)
 
-		return rtn;
+        return rtn;
 
-	ReadProcessMemory(currentEQProcessHandle, (void*) offset,(void*) &rtn, 1, NULL);
+    ReadProcessMemory(currentEQProcessHandle, (void *)offset, (void *)&rtn, 1, nullptr);
 
-	return rtn;
-
+    return rtn;
 }
 
 UINT MemReader::extractUINT(QWORD offset)
 
 {
 
-	UINT rtn = 0;
+    UINT rtn = 0;
 
-	if (!currentEQProcessHandle)
+    if (!currentEQProcessHandle)
 
-		return rtn;
+        return rtn;
 
-	ReadProcessMemory(currentEQProcessHandle, (void*) offset,(void*) &rtn, 4, NULL);
+    ReadProcessMemory(currentEQProcessHandle, (void *)offset, (void *)&rtn, 4, nullptr);
 
-	return rtn;
-
+    return rtn;
 }
 
-QWORD MemReader::GetModuleBaseAddress(DWORD iProcId, TCHAR* DLLName)
+QWORD MemReader::GetModuleBaseAddress(DWORD iProcId, TCHAR *DLLName)
 {
-	HANDLE hSnap; // Process snapshot handle.
-	MODULEENTRY32 xModule; // Module information structure.
+    HANDLE hSnap;          // Process snapshot handle.
+    MODULEENTRY32 xModule; // Module information structure.
 
-	if ((hSnap = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE, iProcId)) == INVALID_HANDLE_VALUE) // Creates a module
-		return 0;
+    if ((hSnap = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE, iProcId)) == INVALID_HANDLE_VALUE) // Creates a module
+        return 0;
 
-	xModule.dwSize = sizeof(MODULEENTRY32); // Needed for Module32First/Next to work.
-	
-	BOOL bModule = Module32First(hSnap, &xModule);
-	while(bModule)
-	{
+    xModule.dwSize = sizeof(MODULEENTRY32); // Needed for Module32First/Next to work.
 
-		if (lstrcmpi (xModule.szModule, DLLName) == 0) // If this is the module we want...
-		{
-			CloseHandle(hSnap); // Free the handle.
-			return (QWORD)xModule.modBaseAddr; // return the base address.
-		}
+    BOOL bModule = Module32First(hSnap, &xModule);
+    while (bModule)
+    {
 
-		bModule = Module32Next(hSnap, &xModule); // Loops through the rest of the modules.
+        if (lstrcmpi(xModule.szModule, DLLName) == 0) // If this is the module we want...
+        {
+            CloseHandle(hSnap);                // Free the handle.
+            return (QWORD)xModule.modBaseAddr; // return the base address.
+        }
 
-	}
+        bModule = Module32Next(hSnap, &xModule); // Loops through the rest of the modules.
+    }
 
-	CloseHandle(hSnap); // Free the handle.
+    CloseHandle(hSnap); // Free the handle.
 
-	return 0; // If the result of the function is 0, it didn't find the base address.
+    return 0; // If the result of the function is 0, it didn't find the base address.
 }

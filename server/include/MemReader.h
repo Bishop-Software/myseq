@@ -20,8 +20,6 @@
 
 #pragma once
 
-
-
 #include "Common.h"
 
 #include "IniReader.h"
@@ -30,123 +28,113 @@
 
 typedef uint64_t QWORD;
 
-
-
 // The interface classes can be extended, but never changed! They force backwards compatibility.
 
 class MemReaderInterface
 
 {
 
-public:
-	virtual ~MemReaderInterface() = default;
+  public:
+    virtual ~MemReaderInterface() = default;
 
-	virtual bool isValid() = 0;
+    virtual bool isValid() = 0;
 
-	virtual bool openFirstProcess(string filename, bool debug = false) = 0;
+    virtual bool openFirstProcess(string filename, bool debug = false) = 0;
 
-	virtual bool openNextProcess(string filename, bool debug = false) = 0;
+    virtual bool openNextProcess(string filename, bool debug = false) = 0;
 
-	virtual QWORD extractPointer(QWORD offset) = 0;
+    virtual QWORD extractPointer(QWORD offset) = 0;
 
-	virtual QWORD extractRAWPointer(QWORD offset) = 0;
+    virtual QWORD extractRAWPointer(QWORD offset) = 0;
 
-	virtual string extractString(QWORD offset) = 0;
+    virtual string extractString(QWORD offset) = 0;
 
-	virtual string extractString2(QWORD offset) = 0;
+    virtual string extractString2(QWORD offset) = 0;
 
-	virtual bool extractToBuffer(QWORD offset, char* buffer, UINT size) = 0;
+    virtual bool extractToBuffer(QWORD offset, char *buffer, UINT size) = 0;
 
-	virtual DWORD getCurrentPID() = 0;
+    virtual DWORD getCurrentPID() = 0;
 
-	virtual QWORD getCurrentBaseAddress() = 0;
+    virtual QWORD getCurrentBaseAddress() = 0;
 
-	virtual HANDLE getCurrentHandle() = 0;
+    virtual HANDLE getCurrentHandle() = 0;
 
-	virtual float extractFloat(QWORD offset) = 0;
+    virtual float extractFloat(QWORD offset) = 0;
 
-	virtual BYTE extractBYTE(QWORD offset) = 0;
+    virtual BYTE extractBYTE(QWORD offset) = 0;
 
-	virtual UINT extractUINT(QWORD offset) = 0;
-
+    virtual UINT extractUINT(QWORD offset) = 0;
 };
-
-
 
 class MemReader : public MemReaderInterface
 
 {
 
-private:
+  private:
+    string originalFilename;
 
-	string	originalFilename;
+    //HANDLE 	currentEQProcessHandle;
 
-	//HANDLE 	currentEQProcessHandle;
+    //DWORD	currentEQProcessID;
 
-	//DWORD	currentEQProcessID;
+    //DWORD	currentEQProcessBaseAddress;
 
-	//DWORD	currentEQProcessBaseAddress;
+    UINT readCount;
 
-	UINT	readCount;
+    void resetProcessState();
 
-	void resetProcessState();
+    bool openProcess(string filename, bool first, bool debug);
 
-	bool openProcess(string filename, bool first, bool debug);
+  protected:
+    HANDLE currentEQProcessHandle;
 
-protected:
+    DWORD currentEQProcessID;
 
-	HANDLE 	currentEQProcessHandle;
+    QWORD currentEQProcessBaseAddress;
 
-	DWORD	currentEQProcessID;
+  public:
+    MemReader();
 
-	QWORD	currentEQProcessBaseAddress;
+    ~MemReader() override;
 
-public:
+    MemReader(const MemReader &) = delete;
+    MemReader &operator=(const MemReader &) = delete;
 
-	MemReader();
+    bool isValid() override;
 
-	~MemReader() override;
+    void enableDebugPrivileges();
 
-	MemReader(const MemReader&) = delete;
-	MemReader& operator=(const MemReader&) = delete;
+    bool openFirstProcess(string filename, bool debug = false) override;
 
-	bool isValid() override;
+    bool openNextProcess(string filename, bool debug = false) override;
 
-	void enableDebugPrivileges();
+    void closeProcess();
 
-	bool openFirstProcess(string filename, bool debug = false);
+    bool validateProcess(bool forceCheck);
 
-	bool openNextProcess(string filename, bool debug = false);
+    QWORD extractPointer(QWORD offset) override;
 
-	void closeProcess();
+    QWORD extractRAWPointer(QWORD offset) override;
 
-	bool validateProcess(bool forceCheck);
+    string extractString(QWORD offset) override;
 
-	QWORD extractPointer(QWORD offset);
+    string extractString2(QWORD offset) override;
 
-	QWORD extractRAWPointer(QWORD offset);
+    bool extractToBuffer(QWORD offset, char *buffer, UINT size) override;
 
-	string extractString(QWORD offset);
+    DWORD getCurrentPID() override;
 
-	string extractString2(QWORD offset);
+    QWORD getCurrentBaseAddress() override;
 
-	bool extractToBuffer(QWORD offset, char* buffer, UINT size);
+    HANDLE getCurrentHandle() override;
 
-	DWORD getCurrentPID();
+    float extractFloat(QWORD offset) override;
 
-	QWORD getCurrentBaseAddress();
+    BYTE extractBYTE(QWORD offset) override;
 
-	HANDLE getCurrentHandle();
+    UINT extractUINT(QWORD offset) override;
 
-	float extractFloat(QWORD offset);
+    bool AdjustPrivileges();
 
-	BYTE extractBYTE(QWORD offset);
-
-	UINT extractUINT(QWORD offset);
-
-	bool AdjustPrivileges();
-
-	QWORD MemReader::GetModuleBaseAddress(DWORD iProcId, TCHAR* DLLName);
-
+    QWORD MemReader::GetModuleBaseAddress(DWORD iProcId, TCHAR *DLLName);
 };
-

@@ -38,29 +38,27 @@ using namespace std;
 struct MySEQServerAppContext
 
 {
-	ServerRuntimeState runtime;
+    ServerRuntimeState runtime;
 
-	IniReader iniReader;
+    IniReader iniReader;
 
-	char iniFile[_MAX_PATH+1] = {};
-	char configIniFile[_MAX_PATH+1] = {};
+    char iniFile[_MAX_PATH + 1] = {};
+    char configIniFile[_MAX_PATH + 1] = {};
 
-	Debugger debugger;
+    Debugger debugger;
 
-	MemReader memReader;
+    MemReader memReader;
 
-	NetworkServer netServer;
+    NetworkServer netServer;
 
-	EQGameScanner scanner;
-
+    EQGameScanner scanner;
 };
 
 extern MySEQServerAppContext g_appContext;
 
-void ReadArgs(int argc, char* argv[]);
+void ReadArgs(int argc, char *argv[]);
 
 void Minimize();
 void Restore();
 void InitNotifyIconData();
 void ToggleStartMinimized();
-
