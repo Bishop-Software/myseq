@@ -172,4 +172,26 @@ class NetworkServer : public NetworkServerInterface
     string getCharName(MemReaderInterface *mr_intf);
 
     UINT current_offset(int type) override;
+
+  private:
+    // Packet-specific receive handlers — called from processReceivedData.
+
+    // Returns true if the loop should exit (process switch consumed this tick).
+    bool handleSetProcess(MemReaderInterface *mr_intf);
+
+    void handleGetProcess(MemReaderInterface *mr_intf);
+
+    void handleZone(MemReaderInterface *mr_intf, int &numSpawns);
+
+    void handleSelf(MemReaderInterface *mr_intf);
+
+    void handleSpawnList(MemReaderInterface *mr_intf, int &numSpawns);
+
+    void handleTarget(MemReaderInterface *mr_intf);
+
+    void handleGroundItems(MemReaderInterface *mr_intf, int &numItems);
+
+    void handleWorld(MemReaderInterface *mr_intf);
+
+    void flushNetBuffer(int numSpawns, int numItems);
 };

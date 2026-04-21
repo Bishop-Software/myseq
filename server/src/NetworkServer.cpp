@@ -390,10 +390,8 @@ UINT NetworkServer::current_offset(int type)
 
 bool NetworkServer::processReceivedData(MemReaderInterface *mr_intf)
 {
-    int bytesRecvd, maxLoop;
-    QWORD pTemp, pTemp2;
-    string newZoneName;
-    int numSpawns = 0, numItems = 0, numElements;
+    int bytesRecvd;
+    int numSpawns = 0, numItems = 0;
 
     quickInfo = false;
 
@@ -407,260 +405,260 @@ bool NetworkServer::processReceivedData(MemReaderInterface *mr_intf)
     bytesRecvd = recv(sockClient, (char *)&clientRequest, sizeof(clientRequest), 0);
 
     if (bytesRecvd == 0 || bytesRecvd == SOCKET_ERROR || bytesRecvd != sizeof(clientRequest))
-    {
         return true;
-    }
 
-    if (change_process) // The last request was to change the process.  So this packet
-                        // should contain the process id, to switch to
-    {
-        DWORD originalPID = mr_intf->getCurrentPID();
-        cout << "MySEQServer: Setting process to 0x" << hex << clientRequest << endl;
-        mr_intf->openFirstProcess("eqgame", false);
-        while (1)
-        {
-            if (mr_intf->getCurrentPID() == (DWORD)clientRequest)
-            {
-                zoneName = "StartUp";
-                SetDlgItemText(h_MySEQServer, IDC_TEXT_ZONE, _T(""));
-                SetDlgItemText(h_MySEQServer, IDC_TEXT_NAME, _T(""));
-                break;
-            }
-            if (!mr_intf->openNextProcess("eqgame"), false)
-                break;
-        }
-        if (mr_intf->getCurrentPID() != (DWORD)clientRequest)
-        {
-            // we failed to connect to the desired PID
-            // lets see if we can open a process
-            if (mr_intf->openFirstProcess("eqgame", false))
-            {
-                if (originalPID != mr_intf->getCurrentPID())
-                {
-                    zoneName = "StartUp";
-                    SetDlgItemText(h_MySEQServer, IDC_TEXT_ZONE, _T(""));
-                    SetDlgItemText(h_MySEQServer, IDC_TEXT_NAME, _T(""));
-                }
-            }
-        }
-        // the client no longer expects a return packet for this.
-        // the client continue requesting data the next tick().
-        //spawnParser.packNetBufferRaw(OPT_process, mr_intf->getCurrentPID());
-        //spawnParser.pushNetBuffer();
-        change_process = false;
-        return false;
-    }
+    // If the previous tick requested a process switch, the payload IS the target PID.
+    if (change_process)
+        return handleSetProcess(mr_intf);
 
     if (!mr_intf->isValid())
     {
-        // we dont have a valid process
-        // send a reply to keep stream connected
-
+        // No valid process — send a keepalive and continue.
         spawnParser.packNetBufferRaw(OPT_process, 0);
         spawnParser.pushNetBuffer();
-        // First send the number of elements
-        numElements = spawnParser.getNetBufferSize();
-        send(sockClient, (char *)&numElements, sizeof(numElements), 0);
-
-        // Now sent the array of elements
-        if (numElements)
-        {
-            // Show the spawncount (minus the zonename and yourself, if there is targeted mob we will get one extra)
-            if (quickInfo)
-                cout << "MySEQServer: numSpawns(" << dec << numSpawns << ") numItems(" << numItems << ")" << endl;
-
-            send(sockClient, (char *)spawnParser.getNetBufferStart(), numElements * sizeof(netBuffer_t), 0);
-            spawnParser.clearNetBuffer();
-            numSpawns = numItems = 0;
-        }
-
+        flushNetBuffer(numSpawns, numItems);
         return false;
-        //return true;  // return true, if not good receive
     }
 
-    // Send get_process requests
     if (requestContains(IPT_getproc))
+        handleGetProcess(mr_intf);
+
+    if (requestContains(IPT_setproc))
     {
-        pTemp = 0;
-        MemReader tempMemReader;
+        change_process = true;
+        return false; // client does not expect a return packet this tick
+    }
 
-        // Look for the first available process match
-        tempMemReader.openFirstProcess("eqgame");
-        while (tempMemReader.isValid())
+    if (requestContains(IPT_zone))
+        handleZone(mr_intf, numSpawns);
+
+    if (requestContains(IPT_self))
+        handleSelf(mr_intf);
+
+    if (requestContains(IPT_spawns))
+        handleSpawnList(mr_intf, numSpawns);
+
+    if (requestContains(IPT_target))
+        handleTarget(mr_intf);
+
+    if (requestContains(IPT_ground))
+        handleGroundItems(mr_intf, numItems);
+
+    if (requestContains(IPT_world))
+        handleWorld(mr_intf);
+
+    flushNetBuffer(numSpawns, numItems);
+    return false;
+}
+
+// ---------------------------------------------------------------------------
+// Packet handlers
+// ---------------------------------------------------------------------------
+
+bool NetworkServer::handleSetProcess(MemReaderInterface *mr_intf)
+{
+    DWORD originalPID = mr_intf->getCurrentPID();
+    cout << "MySEQServer: Setting process to 0x" << hex << clientRequest << endl;
+    mr_intf->openFirstProcess("eqgame", false);
+    while (true)
+    {
+        if (mr_intf->getCurrentPID() == (DWORD)clientRequest)
         {
-            if (offsets[OT_self])
-                pTemp = tempMemReader.extractRAWPointer(offsets[OT_self]);
-
-            if (pTemp)
+            zoneName = "StartUp";
+            if (h_MySEQServer)
             {
-                if (tempMemReader.extractToBuffer(pTemp, spawnParser.rawBuffer.data(), spawnParser.largestOffset))
+                SetDlgItemText(h_MySEQServer, IDC_TEXT_ZONE, _T(""));
+                SetDlgItemText(h_MySEQServer, IDC_TEXT_NAME, _T(""));
+            }
+            break;
+        }
+        if (!mr_intf->openNextProcess("eqgame", false))
+            break;
+    }
+    if (mr_intf->getCurrentPID() != (DWORD)clientRequest)
+    {
+        // Failed to find the desired PID; fall back to any available process.
+        if (mr_intf->openFirstProcess("eqgame", false))
+        {
+            if (originalPID != mr_intf->getCurrentPID())
+            {
+                zoneName = "StartUp";
+                if (h_MySEQServer)
                 {
-                    // For this type of packet, we only use the gamer name and the PID
-                    spawnParser.packNetBufferRaw(OPT_process, tempMemReader.getCurrentPID());
-                    spawnParser.pushNetBuffer();
+                    SetDlgItemText(h_MySEQServer, IDC_TEXT_ZONE, _T(""));
+                    SetDlgItemText(h_MySEQServer, IDC_TEXT_NAME, _T(""));
                 }
             }
+        }
+    }
+    change_process = false;
+    return false;
+}
 
-            // Look for the next available process match
-            if (!tempMemReader.openNextProcess("eqgame"))
+void NetworkServer::handleGetProcess(MemReaderInterface *mr_intf)
+{
+    QWORD pTemp = 0;
+    MemReader tempMemReader;
+
+    tempMemReader.openFirstProcess("eqgame");
+    while (tempMemReader.isValid())
+    {
+        if (offsets[OT_self])
+            pTemp = tempMemReader.extractRAWPointer(offsets[OT_self]);
+
+        if (pTemp)
+        {
+            if (tempMemReader.extractToBuffer(pTemp, spawnParser.rawBuffer.data(), spawnParser.largestOffset))
+            {
+                spawnParser.packNetBufferRaw(OPT_process, tempMemReader.getCurrentPID());
+                spawnParser.pushNetBuffer();
+            }
+        }
+
+        if (!tempMemReader.openNextProcess("eqgame"))
+            break;
+    }
+}
+
+void NetworkServer::handleZone(MemReaderInterface *mr_intf, int & /*numSpawns*/)
+{
+    string newZoneName;
+
+    if (offsets[OT_zonename])
+        newZoneName = mr_intf->extractString2(offsets[OT_zonename] - 0x140000000 + (QWORD)mr_intf->getCurrentBaseAddress());
+
+    // Only send zonename response if the zone changed.
+    if (newZoneName != zoneName)
+    {
+        quickInfo = true;
+        zoneName = newZoneName;
+        if (h_MySEQServer)
+        {
+            if (zoneName != "StartUp")
+            {
+                string charName = getCharName(mr_intf);
+                SetDlgItemText(h_MySEQServer, IDC_TEXT_NAME, charName.c_str());
+                SetDlgItemText(h_MySEQServer, IDC_TEXT_ZONE, zoneName.c_str());
+                loopCount = 50; // force spawn-count refresh
+            }
+            else
+            {
+                SetDlgItemText(h_MySEQServer, IDC_TEXT_NAME, _T(""));
+                SetDlgItemText(h_MySEQServer, IDC_TEXT_ZONE, _T(""));
+            }
+        }
+        spawnParser.packNetBufferStrings(OPT_zone, zoneName, "");
+        spawnParser.pushNetBuffer();
+    }
+
+    if (quickInfo)
+        cout << "MySEQServer: Zonename is " << newZoneName << endl;
+}
+
+void NetworkServer::handleSelf(MemReaderInterface *mr_intf)
+{
+    QWORD pTemp = 0;
+
+    if (offsets[OT_self])
+        pTemp = mr_intf->extractRAWPointer(offsets[OT_self]);
+
+    if (quickInfo)
+        cout << "MySEQServer: pSelf is 0x" << hex << pTemp << endl;
+
+    if (pTemp)
+        if (mr_intf->extractToBuffer(pTemp, spawnParser.rawBuffer.data(), spawnParser.largestOffset))
+        {
+            spawnParser.packNetBufferRaw(OPT_self, pTemp);
+            spawnParser.pushNetBuffer();
+        }
+}
+
+void NetworkServer::handleSpawnList(MemReaderInterface *mr_intf, int &numSpawns)
+{
+    int maxLoop;
+    QWORD pTemp = 0, pTemp2 = 0;
+
+    if (offsets[OT_spawnlist])
+        pTemp = pTemp2 = mr_intf->extractRAWPointer(offsets[OT_spawnlist]);
+    cout << "ptemp " << pTemp << " pTemp2 " << pTemp2 << endl;
+
+    /* As of TSS, after shrouds or hover, this pointer may point to a spawn in the
+       middle of the list. Back up to the top of the spawn list. */
+    for (maxLoop = 0; maxLoop < 2000; maxLoop++)
+    {
+        if (mr_intf->extractToBuffer(pTemp, spawnParser.rawBuffer.data(), spawnParser.largestOffset))
+        {
+            if (spawnParser.extractPrevPointer())
+            {
+                pTemp = spawnParser.extractPrevPointer();
+                cout << "pTemp extract " << pTemp << " raw " << static_cast<const void *>(spawnParser.rawBuffer.data()) << " largest offset " << spawnParser.largestOffset << endl;
+            }
+            else
                 break;
         }
     }
 
-    // Send set_process requests
-    if (requestContains(IPT_setproc))
+    if (quickInfo)
     {
-        change_process = true;
-        return false;
-        // client does not expect a return packet now
+        cout << "MySEQServer: pSpawnlist is 0x" << hex << pTemp << endl;
+        if (maxLoop == 2000)
+            cout << "MySEQServer: Warning: maxLoop reached finding pSpawnlist!" << endl;
+        if (pTemp != pTemp2)
+            cout << "MySEQServer: pSpawnlist changed from INI setting of 0x" << hex << pTemp2 << " to " << pTemp << endl;
     }
+    loopCount++;
 
-    // Send zonename requests
-    if (requestContains(IPT_zone))
+    while (pTemp)
     {
-        if (offsets[OT_zonename])
-            newZoneName = mr_intf->extractString2(offsets[OT_zonename] - 0x140000000 + (QWORD)mr_intf->getCurrentBaseAddress());
-
-        // Only send zonename response if zone changed
-        if (newZoneName != zoneName)
+        if (mr_intf->extractToBuffer(pTemp, spawnParser.rawBuffer.data(), spawnParser.largestOffset))
         {
-            quickInfo = true;
-            zoneName = newZoneName;
-            if (h_MySEQServer)
-            {
-                if (zoneName != "StartUp")
-                {
-                    string charName = getCharName(mr_intf);
-                    SetDlgItemText(h_MySEQServer, IDC_TEXT_NAME, charName.c_str());
-                    SetDlgItemText(h_MySEQServer, IDC_TEXT_ZONE, zoneName.c_str());
-                    // force an update of the spawns count numbers on gui
-                    loopCount = 50;
-                }
-                else
-                {
-                    SetDlgItemText(h_MySEQServer, IDC_TEXT_NAME, _T(""));
-                    SetDlgItemText(h_MySEQServer, IDC_TEXT_ZONE, _T(""));
-                }
-            }
-            spawnParser.packNetBufferStrings(OPT_zone, zoneName, "");
+            spawnParser.packNetBufferRaw(OPT_spawns, pTemp);
             spawnParser.pushNetBuffer();
+            numSpawns++;
+            pTemp = spawnParser.extractNextPointer();
         }
-
-        if (quickInfo)
-            cout << "MySEQServer: Zonename is " << newZoneName << endl;
+        else
+            pTemp = 0;
     }
 
-    // Send player requests
-    if (requestContains(IPT_self))
+    if (loopCount > 20)
     {
-        pTemp = 0;
-
-        if (offsets[OT_self])
-            pTemp = mr_intf->extractRAWPointer(offsets[OT_self]);
-
-        if (quickInfo)
-            cout << "MySEQServer: pSelf is 0x" << hex << pTemp << endl;
-
-        if (pTemp)
-            if (mr_intf->extractToBuffer(pTemp, spawnParser.rawBuffer.data(), spawnParser.largestOffset))
-            {
-                spawnParser.packNetBufferRaw(OPT_self, pTemp);
-                spawnParser.pushNetBuffer();
-            }
-    }
-
-    // Send spawnlist requests
-    if (requestContains(IPT_spawns))
-    {
-        pTemp = pTemp2 = 0;
-
+        // Refresh GUI spawn/item counts.
         if (offsets[OT_spawnlist])
-            pTemp = pTemp2 = mr_intf->extractRAWPointer(offsets[OT_spawnlist]);
-        cout << "ptemp " << pTemp << " pTemp2 " << pTemp2 << endl;
+            pTemp = mr_intf->extractRAWPointer(offsets[OT_spawnlist]);
 
-        /* As of TSS, after shrouds or hover, this pointer may point to a spawn in the
-			middle of the list. Back up to the top of the spawn list just to be sure we
-			grab the whole thing. */
         for (maxLoop = 0; maxLoop < 2000; maxLoop++)
         {
             if (mr_intf->extractToBuffer(pTemp, spawnParser.rawBuffer.data(), spawnParser.largestOffset))
             {
                 if (spawnParser.extractPrevPointer())
-                {
                     pTemp = spawnParser.extractPrevPointer();
-                    cout << "pTemp extract " << pTemp << " raw " << static_cast<const void *>(spawnParser.rawBuffer.data()) << " largest offset " << spawnParser.largestOffset << endl;
-                }
                 else
                     break;
             }
         }
 
-        if (quickInfo)
-        {
-            cout << "MySEQServer: pSpawnlist is 0x" << hex << pTemp << endl;
-
-            if (maxLoop == 2000)
-                cout << "MySEQServer: Warning: maxLoop reached finding pSpawnlist!" << endl;
-
-            if (pTemp != pTemp2)
-                cout << "MySEQServer: pSpawnlist changed from INI setting of 0x" << hex << pTemp2 << " to " << pTemp << endl;
-        }
-        loopCount++;
-
+        BYTE result;
+        int pcNum = 0, npcNum = 0, corpseNum = 0;
         while (pTemp)
         {
             if (mr_intf->extractToBuffer(pTemp, spawnParser.rawBuffer.data(), spawnParser.largestOffset))
             {
-                spawnParser.packNetBufferRaw(OPT_spawns, pTemp);
-                spawnParser.pushNetBuffer();
-                numSpawns++;
+                result = spawnParser.extractRawByte(spawnParser.OT_type);
+                switch (result)
+                {
+                case 0:  pcNum++;     break;
+                case 1:  npcNum++;    break;
+                default: corpseNum++; break;
+                }
                 pTemp = spawnParser.extractNextPointer();
             }
             else
                 pTemp = 0;
         }
-        if (loopCount > 20)
+
+        if (h_MySEQServer)
         {
-            // Update the gui with the spawn/item counts
-            if (offsets[OT_spawnlist])
-                pTemp = mr_intf->extractRAWPointer(offsets[OT_spawnlist]);
-
-            // Get us to the top of the list
-            for (maxLoop = 0; maxLoop < 2000; maxLoop++)
-            {
-                if (mr_intf->extractToBuffer(pTemp, spawnParser.rawBuffer.data(), spawnParser.largestOffset))
-                {
-                    if (spawnParser.extractPrevPointer())
-                        pTemp = spawnParser.extractPrevPointer();
-                    else
-                        break;
-                }
-            }
-            UINT typeOffset = spawnParser.offsets[spawnParser.OT_type];
-            BYTE result;
-            int pcNum = 0, npcNum = 0, corpseNum = 0;
-            while (pTemp)
-            {
-                if (mr_intf->extractToBuffer(pTemp, spawnParser.rawBuffer.data(), spawnParser.largestOffset))
-                {
-                    result = spawnParser.extractRawByte(spawnParser.OT_type);
-                    switch (result)
-                    {
-                    case 0:
-                        pcNum++;
-                        break;
-                    case 1:
-                        npcNum++;
-                        break;
-                    default:
-                        corpseNum++;
-                    }
-                    pTemp = spawnParser.extractNextPointer();
-                }
-                else
-                    pTemp = 0;
-            }
-
             char buffer[65];
             _itoa_s(npcNum, buffer, 65, 10);
             SetDlgItemText(h_MySEQServer, IDC_TEXT_SPAWNS, (LPCSTR)&buffer);
@@ -670,134 +668,117 @@ bool NetworkServer::processReceivedData(MemReaderInterface *mr_intf)
             SetDlgItemText(h_MySEQServer, IDC_TEXT_SPAWNS3, (LPCSTR)&buffer);
         }
     }
+}
 
-    // Send target requests
-    if (requestContains(IPT_target))
+void NetworkServer::handleTarget(MemReaderInterface *mr_intf)
+{
+    QWORD pTemp = 0;
+
+    if (offsets[OT_target])
+        pTemp = mr_intf->extractRAWPointer(offsets[OT_target]);
+
+    if (quickInfo)
+        cout << "MySEQServer: pTarget is 0x" << hex << pTemp << endl;
+
+    if (pTemp)
     {
-        pTemp = 0;
-
-        if (offsets[OT_target])
-            pTemp = mr_intf->extractRAWPointer(offsets[OT_target]);
-
-        if (quickInfo)
-            cout << "MySEQServer: pTarget is 0x" << hex << pTemp << endl;
-
-        if (pTemp)
+        if (mr_intf->extractToBuffer(pTemp, spawnParser.rawBuffer.data(), spawnParser.largestOffset))
         {
-            if (mr_intf->extractToBuffer(pTemp, spawnParser.rawBuffer.data(), spawnParser.largestOffset))
-            {
-                spawnParser.packNetBufferRaw(OPT_target, pTemp);
-                spawnParser.pushNetBuffer();
-            }
-            else
-            {
-                // Send target of spawn ID 99999 (no target)
-                spawnParser.packNetBufferEmpty(OPT_target, pTemp);
-                spawnParser.pushNetBuffer();
-            }
+            spawnParser.packNetBufferRaw(OPT_target, pTemp);
+            spawnParser.pushNetBuffer();
         }
         else
         {
-            // Send target of spawn ID 99999 (no target)
             spawnParser.packNetBufferEmpty(OPT_target, pTemp);
             spawnParser.pushNetBuffer();
         }
     }
-
-    // Send grounditem requests
-    if (requestContains(IPT_ground))
+    else
     {
-        pTemp = pTemp2 = 0;
-        UINT nameOff;
-        string itName = "";
-        nameOff = itemParser.offsets[itemParser.OT_name];
+        spawnParser.packNetBufferEmpty(OPT_target, pTemp);
+        spawnParser.pushNetBuffer();
+    }
+}
 
-        if (offsets[OT_ground])
-            pTemp2 = mr_intf->extractRAWPointer(offsets[OT_ground]);
+void NetworkServer::handleGroundItems(MemReaderInterface *mr_intf, int &numItems)
+{
+    QWORD pTemp = 0, pTemp2 = 0;
+    UINT nameOff = itemParser.offsets[itemParser.OT_name];
+    string itName;
 
-        if (pTemp2)
-            itName = mr_intf->extractString(pTemp2 + nameOff);
+    if (offsets[OT_ground])
+        pTemp2 = mr_intf->extractRAWPointer(offsets[OT_ground]);
 
-        if (itName.compare(0, 2, "IT") == 0)
-        {
-            pTemp = pTemp2;
-        }
-        else if (pTemp2)
-        {
-            pTemp = mr_intf->extractPointer(pTemp2);
-        }
-        if (quickInfo)
-        {
-            cout << "MySEQServer: pItems is 0x" << hex << pTemp << endl;
-        }
+    if (pTemp2)
+        itName = mr_intf->extractString(pTemp2 + nameOff);
 
-        while (pTemp)
+    if (itName.compare(0, 2, "IT") == 0)
+        pTemp = pTemp2;
+    else if (pTemp2)
+        pTemp = mr_intf->extractPointer(pTemp2);
+
+    if (quickInfo)
+        cout << "MySEQServer: pItems is 0x" << hex << pTemp << endl;
+
+    while (pTemp)
+    {
+        if (mr_intf->extractToBuffer(pTemp, itemParser.rawBuffer.data(), itemParser.largestOffset))
         {
-            if (mr_intf->extractToBuffer(pTemp, itemParser.rawBuffer.data(), itemParser.largestOffset))
-            {
-                itemParser.packItemBuffer(OPT_ground);
-                spawnParser.packNetBufferFrom(itemParser);
-                spawnParser.pushNetBuffer();
-                numItems++;
-                // Avoid infinite loops
-                if ((numItems > 300) || (pTemp == itemParser.extractNextPointer()))
-                    pTemp = 0;
-                else
-                    pTemp = itemParser.extractNextPointer();
-            }
-            else
+            itemParser.packItemBuffer(OPT_ground);
+            spawnParser.packNetBufferFrom(itemParser);
+            spawnParser.pushNetBuffer();
+            numItems++;
+            if ((numItems > 300) || (pTemp == itemParser.extractNextPointer()))
                 pTemp = 0;
+            else
+                pTemp = itemParser.extractNextPointer();
         }
-        if (loopCount > 20)
-        {
-            // Update the gui with the spawn/item counts
-            char buffer[65];
-            _itoa_s(numItems, buffer, 65, 10);
-            SetDlgItemText(h_MySEQServer, IDC_TEXT_ITEMS, (LPCSTR)&buffer);
-
-            loopCount = 0;
-        }
+        else
+            pTemp = 0;
     }
 
-    // Send world requests
-    if (requestContains(IPT_world))
+    if (loopCount > 20 && h_MySEQServer)
     {
-        pTemp = 0;
-
-        if (offsets[OT_world])
-            pTemp = mr_intf->extractRAWPointer(offsets[OT_world]);
-
-        if (quickInfo)
-            cout << "MySEQServer: pWorldInfo is 0x" << hex << pTemp << endl;
-
-        if (pTemp)
-            pTemp = pTemp;
-
-        if (pTemp)
-            if (mr_intf->extractToBuffer(pTemp, worldParser.rawBuffer.data(), worldParser.largestOffset))
-            {
-                worldParser.packWorldBuffer(OPT_world);
-                spawnParser.packNetBufferWorld(worldParser);
-                spawnParser.pushNetBuffer();
-            }
+        char buffer[65];
+        _itoa_s(numItems, buffer, 65, 10);
+        SetDlgItemText(h_MySEQServer, IDC_TEXT_ITEMS, (LPCSTR)&buffer);
+        loopCount = 0;
     }
+}
 
-    // Send spawn information (most other information is also packed into a spawn structure)
-    numElements = spawnParser.getNetBufferSize();
+void NetworkServer::handleWorld(MemReaderInterface *mr_intf)
+{
+    QWORD pTemp = 0;
 
-    // First send the number of elements
+    if (offsets[OT_world])
+        pTemp = mr_intf->extractRAWPointer(offsets[OT_world]);
+
+    if (quickInfo)
+        cout << "MySEQServer: pWorldInfo is 0x" << hex << pTemp << endl;
+
+    if (pTemp)
+        if (mr_intf->extractToBuffer(pTemp, worldParser.rawBuffer.data(), worldParser.largestOffset))
+        {
+            worldParser.packWorldBuffer(OPT_world);
+            spawnParser.packNetBufferWorld(worldParser);
+            spawnParser.pushNetBuffer();
+        }
+}
+
+void NetworkServer::flushNetBuffer(int numSpawns, int numItems)
+{
+    int numElements = spawnParser.getNetBufferSize();
+
     send(sockClient, (char *)&numElements, sizeof(numElements), 0);
 
-    // Now sent the array of elements
     if (numElements)
     {
-        // Show the spawncount (minus the zonename and yourself, if there is targeted mob we will get one extra)
         if (quickInfo)
             cout << "MySEQServer: numSpawns(" << dec << numSpawns << ") numItems(" << numItems << ")" << endl;
 
         send(sockClient, (char *)spawnParser.getNetBufferStart(), numElements * sizeof(netBuffer_t), 0);
         spawnParser.clearNetBuffer();
-        numSpawns = numItems = 0;
     }
-    return false;
 }
+
+
