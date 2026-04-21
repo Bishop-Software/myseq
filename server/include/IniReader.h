@@ -24,6 +24,32 @@
 
 typedef uint64_t QWORD;
 
+struct PrimaryOffsets
+
+{
+
+    QWORD spawnList{};
+
+    QWORD self{};
+
+    QWORD target{};
+
+    QWORD zoneName{};
+
+    QWORD ground{};
+
+    QWORD world{};
+};
+
+struct ServerConfigModel
+
+{
+
+    UINT port{};
+
+    PrimaryOffsets offsets;
+};
+
 class IniReaderInterface
 
 {
@@ -40,6 +66,9 @@ class IniReaderInterface
     virtual string readStringEntry(string section, string entry, bool config = false) = 0;
 
     virtual QWORD readIntegerEntry(string section, string entry, bool config = false) = 0;
+
+    // Returns validated server port + primary offsets with actionable errors for bad INI keys.
+    virtual ServerConfigModel readServerConfigModel() = 0;
 
     virtual bool writeStringEntry(string section, string entry, string value, bool config = false) = 0;
 
@@ -73,6 +102,8 @@ class IniReader : public IniReaderInterface
     string readEscapeStrings(string section, string entry) override;
 
     QWORD readIntegerEntry(string section, string entry, bool config = false) override;
+
+    ServerConfigModel readServerConfigModel() override;
 
     bool writeStringEntry(string section, string entry, string value, bool config = false) override;
 

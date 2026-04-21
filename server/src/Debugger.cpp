@@ -50,6 +50,16 @@ void Debugger::setOffset(offset_types ot, QWORD value, string ptrName)
     ptrNames[ot] = ptrName;
 }
 
+void Debugger::applyPrimaryOffsets(const PrimaryOffsets &primaryOffsets)
+{
+    setOffset(OT_spawnlist, primaryOffsets.spawnList, "pSpawns");
+    setOffset(OT_self, primaryOffsets.self, "pSelf");
+    setOffset(OT_target, primaryOffsets.target, "pTarget");
+    setOffset(OT_zonename, primaryOffsets.zoneName, "pZone");
+    setOffset(OT_ground, primaryOffsets.ground, "pItems");
+    setOffset(OT_world, primaryOffsets.world, "pWorld");
+}
+
 void Debugger::init(IniReaderInterface *ir_intf)
 {
     spawnParser.init(ir_intf);
@@ -58,17 +68,9 @@ void Debugger::init(IniReaderInterface *ir_intf)
 
     worldParser.init(ir_intf);
 
-    setOffset(OT_spawnlist, ir_intf->readIntegerEntry("Memory Offsets", "SpawnHeaderAddr"), "pSpawns");
+    const ServerConfigModel config = ir_intf->readServerConfigModel();
 
-    setOffset(OT_self, ir_intf->readIntegerEntry("Memory Offsets", "CharInfo"), "pSelf");
-
-    setOffset(OT_target, ir_intf->readIntegerEntry("Memory Offsets", "TargetAddr"), "pTarget");
-
-    setOffset(OT_zonename, ir_intf->readIntegerEntry("Memory Offsets", "ZoneAddr"), "pZone");
-
-    setOffset(OT_ground, ir_intf->readIntegerEntry("Memory Offsets", "ItemsAddr"), "pItems");
-
-    setOffset(OT_world, ir_intf->readIntegerEntry("Memory Offsets", "WorldAddr"), "pWorld");
+    applyPrimaryOffsets(config.offsets);
 
     cout << "Debugger: Memory offsets read in." << endl;
 }

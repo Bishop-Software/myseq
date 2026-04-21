@@ -30,6 +30,8 @@
 
 #include "World.h"
 
+#include "IniReader.h"
+
 class Debugger
 
 {
@@ -54,6 +56,8 @@ class Debugger
     World worldParser;
 
     QWORD offsets[OT_max]{};
+
+    void applyPrimaryOffsets(const PrimaryOffsets &primaryOffsets);
 
     string ptrNames[OT_max];
 

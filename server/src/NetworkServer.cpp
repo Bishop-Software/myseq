@@ -325,20 +325,25 @@ void NetworkServer::setOffset(offset_types ot, QWORD value)
     offsets[ot] = value;
 }
 
+void NetworkServer::applyPrimaryOffsets(const PrimaryOffsets &primaryOffsets)
+{
+    setOffset(OT_spawnlist, primaryOffsets.spawnList);
+    setOffset(OT_self, primaryOffsets.self);
+    setOffset(OT_target, primaryOffsets.target);
+    setOffset(OT_zonename, primaryOffsets.zoneName);
+    setOffset(OT_ground, primaryOffsets.ground);
+    setOffset(OT_world, primaryOffsets.world);
+}
+
 void NetworkServer::init(IniReaderInterface *ir_intf)
 {
     spawnParser.init(ir_intf);
     itemParser.init(ir_intf);
     worldParser.init(ir_intf);
 
-    port = (UINT)ir_intf->readIntegerEntry("Port", "Port");
-
-    setOffset(OT_spawnlist, ir_intf->readIntegerEntry("Memory Offsets", "SpawnHeaderAddr"));
-    setOffset(OT_self, ir_intf->readIntegerEntry("Memory Offsets", "CharInfo"));
-    setOffset(OT_target, ir_intf->readIntegerEntry("Memory Offsets", "TargetAddr"));
-    setOffset(OT_zonename, ir_intf->readIntegerEntry("Memory Offsets", "ZoneAddr"));
-    setOffset(OT_ground, ir_intf->readIntegerEntry("Memory Offsets", "ItemsAddr"));
-    setOffset(OT_world, ir_intf->readIntegerEntry("Memory Offsets", "WorldAddr"));
+    const ServerConfigModel config = ir_intf->readServerConfigModel();
+    port = config.port;
+    applyPrimaryOffsets(config.offsets);
 
     if (h_MySEQServer)
     {

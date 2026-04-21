@@ -34,6 +34,8 @@
 
 #include "resource.h"
 
+#include "IniReader.h"
+
 class NetworkServerInterface
 
 {
@@ -80,6 +82,8 @@ class NetworkServer : public NetworkServerInterface
     int loopCount;
 
     QWORD offsets[OT_max];
+
+    void applyPrimaryOffsets(const PrimaryOffsets &primaryOffsets);
 
     bool quickInfo;
 

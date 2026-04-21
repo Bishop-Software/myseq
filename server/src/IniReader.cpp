@@ -22,8 +22,72 @@
 
 #include "IniReader.h"
 
+#include <cerrno>
+
+#include <limits>
+
 // Macro to assist in decoding escape sequence
 #define IS_HEX_CHAR(st) ((st >= _T('0')) && (st <= _T('9'))) || ((st >= _T('a')) && (st <= _T('f'))) || ((st >= _T('A')) && (st <= _T('F')))
+
+namespace
+
+{
+
+bool parseUnsignedQword(const string &rawValue, QWORD &value)
+
+{
+
+    if (rawValue.empty())
+
+        return false;
+
+    errno = 0;
+
+    const int base = (rawValue.rfind("0x", 0) == 0 || rawValue.rfind("0X", 0) == 0 || rawValue[0] == '0') ? 16 : 10;
+
+    char *endPtr = nullptr;
+
+    const unsigned long long parsed = strtoull(rawValue.c_str(), &endPtr, base);
+
+    if (errno == ERANGE || endPtr == rawValue.c_str() || (endPtr != nullptr && *endPtr != '\0'))
+
+        return false;
+
+    value = static_cast<QWORD>(parsed);
+
+    return true;
+}
+
+bool readRequiredUnsignedValue(IniReader *reader, const string &section, const string &entry, QWORD &outValue, vector<string> &errors)
+
+{
+
+    const string rawValue = reader->readStringEntry(section, entry);
+
+    if (rawValue.empty())
+
+    {
+
+        errors.push_back("Missing INI key [" + section + "] " + entry + ".");
+
+        return false;
+
+    }
+
+    if (!parseUnsignedQword(rawValue, outValue))
+
+    {
+
+        errors.push_back("Invalid numeric value for [" + section + "] " + entry + ": '" + rawValue + "'.");
+
+        return false;
+
+    }
+
+    return true;
+}
+
+} // namespace
 
 IniReader::IniReader()
 {
@@ -201,6 +265,55 @@ QWORD IniReader::readIntegerEntry(string section, string entry, bool config)
     }
 
     return rtn;
+}
+
+ServerConfigModel IniReader::readServerConfigModel()
+
+{
+
+    ServerConfigModel config;
+
+    vector<string> errors;
+
+    QWORD portValue = 0;
+
+    readRequiredUnsignedValue(this, "Port", "Port", portValue, errors);
+
+    readRequiredUnsignedValue(this, "Memory Offsets", "SpawnHeaderAddr", config.offsets.spawnList, errors);
+
+    readRequiredUnsignedValue(this, "Memory Offsets", "CharInfo", config.offsets.self, errors);
+
+    readRequiredUnsignedValue(this, "Memory Offsets", "TargetAddr", config.offsets.target, errors);
+
+    readRequiredUnsignedValue(this, "Memory Offsets", "ZoneAddr", config.offsets.zoneName, errors);
+
+    readRequiredUnsignedValue(this, "Memory Offsets", "ItemsAddr", config.offsets.ground, errors);
+
+    readRequiredUnsignedValue(this, "Memory Offsets", "WorldAddr", config.offsets.world, errors);
+
+    if (portValue > static_cast<QWORD>((std::numeric_limits<UINT>::max)()))
+
+        errors.push_back("Port value is out of range for UINT.");
+
+    else
+
+        config.port = static_cast<UINT>(portValue);
+
+    if (!errors.empty())
+
+    {
+
+        string message("Error: IniReader: Invalid INI server config.");
+
+        for (size_t i = 0; i < errors.size(); ++i)
+
+            message += "\n - " + errors[i];
+
+        throw Exception(EXCLEV_ERROR, message);
+
+    }
+
+    return config;
 }
 
 bool IniReader::writeStringEntry(string section, string entry, string value, bool config)
