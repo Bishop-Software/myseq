@@ -89,7 +89,7 @@ class ServerLogic
     ~ServerLogic();
 
   private:
-    // Helper: load INI file without UI side-effects
+    // Helper: load INI file without UI side effects
     LoadConfigResult loadIniInternal();
 };
 
