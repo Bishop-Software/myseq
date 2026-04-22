@@ -113,6 +113,10 @@
       </LinkTimeCodeGeneration>
       <OutputFile>$(OutDir)server.exe</OutputFile>
     </Link>
+    <Manifest>
+      <AdditionalManifestFiles>$(ProjectDir)resources\app.manifest;%(AdditionalManifestFiles)</AdditionalManifestFiles>
+      <EmbedManifest>true</EmbedManifest>
+    </Manifest>
     <ResourceCompile>
       <AdditionalIncludeDirectories>$(ProjectDir)include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ResourceCompile>
@@ -142,6 +146,10 @@
       </LinkTimeCodeGeneration>
       <OutputFile>$(OutDir)serverx64.exe</OutputFile>
     </Link>
+    <Manifest>
+      <AdditionalManifestFiles>$(ProjectDir)resources\app.manifest;%(AdditionalManifestFiles)</AdditionalManifestFiles>
+      <EmbedManifest>true</EmbedManifest>
+    </Manifest>
     <ResourceCompile>
       <AdditionalIncludeDirectories>$(ProjectDir)include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ResourceCompile>
@@ -172,6 +180,10 @@
       <IgnoreSpecificDefaultLibraries>
       </IgnoreSpecificDefaultLibraries>
     </Link>
+    <Manifest>
+      <AdditionalManifestFiles>$(ProjectDir)resources\app.manifest;%(AdditionalManifestFiles)</AdditionalManifestFiles>
+      <EmbedManifest>true</EmbedManifest>
+    </Manifest>
     <ResourceCompile>
       <AdditionalIncludeDirectories>$(ProjectDir)include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ResourceCompile>
@@ -202,11 +214,16 @@
       <IgnoreSpecificDefaultLibraries>
       </IgnoreSpecificDefaultLibraries>
     </Link>
+    <Manifest>
+      <AdditionalManifestFiles>$(ProjectDir)resources\app.manifest;%(AdditionalManifestFiles)</AdditionalManifestFiles>
+      <EmbedManifest>true</EmbedManifest>
+    </Manifest>
     <ResourceCompile>
       <AdditionalIncludeDirectories>$(ProjectDir)include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ResourceCompile>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <None Include="resources\app.manifest" />
     <None Include="resources\config.ini" />
     <None Include="resources\myseqserver.ini" />
     <None Include="resources\MySEQ.server.ico" />

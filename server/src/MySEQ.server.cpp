@@ -30,6 +30,7 @@
 #include <CommDlg.h>
 #include <io.h>
 #include <ShlObj.h>
+#include <windowsx.h>   // GET_X_LPARAM, GET_Y_LPARAM for WM_CONTEXTMENU
 
 #include "EQGameScanner.h"
 
@@ -63,8 +64,16 @@ LPCTSTR lpszServiceNameDisplay = "MySEQ Open";
 SERVICE_STATUS m_ServiceStatus;
 SERVICE_STATUS_HANDLE m_ServiceStatusHandle;
 
-// background color
-HBRUSH g_hbrBackground = GetSysColorBrush(COLOR_MENU);
+// background color - COLOR_3DFACE is the correct modern dialog background (replaces COLOR_MENU)
+HBRUSH g_hbrBackground = GetSysColorBrush(COLOR_3DFACE);
+
+// Status indicator colors with WCAG AA-compliant contrast on light backgrounds:
+//   Starting  → dark amber  (replaces saturated red   #FF0000 — poor on white)
+//   Listening → dark blue   (replaces pure blue       #0000FF — poor contrast)
+//   Connected → dark green  (replaces pure green      #00FF00 — near-invisible on white)
+static const COLORREF STATUS_COLOR_STARTING  = RGB(180,  90,   0);  // #B45A00 dark amber
+static const COLORREF STATUS_COLOR_LISTENING = RGB(  0,  80, 160);  // #0050A0 dark blue
+static const COLORREF STATUS_COLOR_CONNECTED = RGB(  0, 128,  64);  // #008040 dark green
 
 // Global Variables:
 HINSTANCE hInst; // current instance
@@ -367,6 +376,22 @@ int APIENTRY _tWinMain(_In_ HINSTANCE hInstance,
 
     UNREFERENCED_PARAMETER(hPrevInstance);
     UNREFERENCED_PARAMETER(lpCmdLine);
+
+    // Enable Per-Monitor DPI awareness programmatically as a defense-in-depth measure.
+    // The manifest already requests PerMonitorV2; this API call ensures it on Windows 10 1607+
+    // even if the manifest entry is stripped. Requires user32.dll which is always present.
+    // We use GetProcAddress to avoid a hard link failure on Windows 7/8.
+    if (HMODULE hUser32 = GetModuleHandleA("user32.dll"))
+    {
+        typedef BOOL (WINAPI *PFN_SetProcessDpiAwarenessContext)(HANDLE);
+        auto pfn = reinterpret_cast<PFN_SetProcessDpiAwarenessContext>(
+            GetProcAddress(hUser32, "SetProcessDpiAwarenessContext"));
+        if (pfn)
+        {
+            // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 = (HANDLE)-4
+            pfn(reinterpret_cast<HANDLE>(-4));
+        }
+    }
 
     MSG msg = {0};
     HACCEL hAccelTable;
@@ -905,13 +930,12 @@ INT_PTR CALLBACK ServerDialog(HWND hDlg, UINT message, WPARAM wParam, LPARAM lPa
         switch (GetDlgCtrlID((HWND)lParam))
         {
         case IDC_TEXT_STATUS:
-            if (app.runtime.server_status == 0) // Starting Up - Red
-                SetTextColor(hdcStatic, RGB(255, 0, 0));
-            else if (app.runtime.server_status == 1) // Listening - Blue
-                                                     // or Connected and no eqgame.exe found
-                SetTextColor(hdcStatic, RGB(0, 0, 255));
-            else // connected with EQGame - Green
-                SetTextColor(hdcStatic, RGB(0, 255, 0));
+            if (app.runtime.server_status == 0) // Starting Up
+                SetTextColor(hdcStatic, STATUS_COLOR_STARTING);
+            else if (app.runtime.server_status == 1) // Listening / no eqgame
+                SetTextColor(hdcStatic, STATUS_COLOR_LISTENING);
+            else // Connected with EQGame
+                SetTextColor(hdcStatic, STATUS_COLOR_CONNECTED);
             break;
         default:
             SetTextColor(hdcStatic, GetSysColor(COLOR_MENUTEXT));
@@ -920,6 +944,66 @@ INT_PTR CALLBACK ServerDialog(HWND hDlg, UINT message, WPARAM wParam, LPARAM lPa
         return (INT_PTR)g_hbrBackground;
     }
     break;
+
+    case WM_CONTEXTMENU: {
+        // Right-click copy-to-clipboard on copyable status labels
+        HWND hCtrl = (HWND)wParam;
+        int ctrlId = GetDlgCtrlID(hCtrl);
+
+        // Only show copy menu for these informational fields
+        static const int copyableIds[] = {
+            IDC_TEXT_STATUS, IDC_TEXT_ZONE, IDC_TEXT_NAME,
+            IDC_TEXT_PRIMARY, IDC_TEXT_PORT, IDC_TEXT_PATCH,
+            IDC_TEXT_ZONEADDR, IDC_TEXT_TARGETADDR, IDC_TEXT_SPAWNHEADER,
+            IDC_TEXT_CHARINFO, IDC_ITEMSADDR, IDC_TEXT_WORLDADDR
+        };
+        bool isCopyable = false;
+        for (int id : copyableIds)
+            if (ctrlId == id) { isCopyable = true; break; }
+
+        if (isCopyable)
+        {
+            // Get the current text of the control
+            char text[512] = {0};
+            GetWindowTextA(hCtrl, text, sizeof(text));
+
+            // Show context menu
+            HMENU hMenu = CreatePopupMenu();
+            AppendMenuA(hMenu, MF_STRING, 1, "Copy");
+            if (text[0] == '\0')
+                EnableMenuItem(hMenu, 1, MF_GRAYED);
+
+            POINT pt = { GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) };
+            int cmd = TrackPopupMenu(hMenu, TPM_RETURNCMD | TPM_RIGHTBUTTON,
+                                     pt.x, pt.y, 0, hDlg, nullptr);
+            DestroyMenu(hMenu);
+
+            if (cmd == 1 && text[0] != '\0')
+            {
+                // Copy to clipboard
+                size_t len = strlen(text) + 1;
+                HGLOBAL hMem = GlobalAlloc(GMEM_MOVEABLE, len);
+                if (hMem)
+                {
+                    memcpy(GlobalLock(hMem), text, len);
+                    GlobalUnlock(hMem);
+                    if (OpenClipboard(hDlg))
+                    {
+                        EmptyClipboard();
+                        SetClipboardData(CF_TEXT, hMem);
+                        CloseClipboard();
+                    }
+                    else
+                    {
+                        GlobalFree(hMem);
+                    }
+                }
+            }
+            return (INT_PTR)TRUE;
+        }
+        break;
+    }
+
     case WM_COMMAND:
         if (LOWORD(wParam) == IDCLOSE || LOWORD(wParam) == IDCANCEL)
         {

@@ -93,6 +93,7 @@ set(SERVER_HEADERS
 )
 
 set(SERVER_RESOURCE_FILES
+    ${SERVER_RESOURCE_DIR}/app.manifest
     ${SERVER_RESOURCE_DIR}/config.ini
     ${SERVER_RESOURCE_DIR}/myseqserver.ini
     ${SERVER_RESOURCE_DIR}/ServerReleaseNotes.html
