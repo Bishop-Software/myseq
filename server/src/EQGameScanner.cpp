@@ -24,6 +24,48 @@
 
 typedef uint64_t *PQWORD;
 
+namespace
+{
+// Temporary diagnostics switch for scanner investigations.
+static const bool kEnableScannerDebugDump = true;
+
+// Temporary widened scan window for pattern-troubleshooting runs.
+static const std::size_t kScannerDebugScanWindow = 0x300000;
+
+struct PointerScanDebugInfo
+{
+    DWORD startAddress = 0;
+    std::size_t maskLen = 0;
+    std::size_t patternBytes = 0;
+    std::size_t bytesRead = 0;
+    bool ripMode = false;
+    bool hasFirstMatchCandidate = false;
+    std::size_t firstMatchCandidateIndex = 0;
+};
+
+static PointerScanDebugInfo g_lastPointerScanDebugInfo;
+
+static void appendScannerDebugLine(std::ostringstream &out)
+{
+    if (!kEnableScannerDebugDump)
+        return;
+
+    out << "  | DBG Start=0x" << std::hex << g_lastPointerScanDebugInfo.startAddress
+        << " Mode=" << (g_lastPointerScanDebugInfo.ripMode ? "RIP" : "ABS")
+        << " MaskLen=" << std::dec << g_lastPointerScanDebugInfo.maskLen
+        << " PatternBytes=" << g_lastPointerScanDebugInfo.patternBytes
+        << " BytesRead=" << g_lastPointerScanDebugInfo.bytesRead
+        << " FirstCandidate=";
+
+    if (g_lastPointerScanDebugInfo.hasFirstMatchCandidate)
+        out << "0x" << std::hex << g_lastPointerScanDebugInfo.firstMatchCandidateIndex;
+    else
+        out << "NONE";
+
+    out << "\r\n";
+}
+} // namespace
+
 /*
  * Offset Value Storage
  */
@@ -57,13 +99,12 @@ QWORD Race = 0x0;
 QWORD Class = 0x0;
 }; // namespace EQSpawnInfoOffsets
 
-EQGameScanner::EQGameScanner(void)
-{
-}
+EQGameScanner::EQGameScanner()
+= default;
 
-EQGameScanner::~EQGameScanner(void)
-{
-}
+EQGameScanner::~EQGameScanner()
+= default;
+
 void EQGameScanner::setExe(TCHAR *str)
 {
     executablePath = str;
@@ -89,10 +130,24 @@ DWORD EQGameScanner::findEQPointerOffset(DWORD startAddress, std::size_t blockSi
     if (!file)
         return 0;
 
-    // Determine the byte-width of the target value encoded in the mask ('t' characters).
     const std::string maskStr(charMask);
-    const std::size_t tFirst = maskStr.find_first_of("t");
-    const std::size_t tLast  = maskStr.find_last_of("t");
+    if (maskStr.empty() || blockSize == 0)
+        return 0;
+
+    // 'r' anywhere in the mask enables RIP-relative resolution using the extracted 't' field.
+    const bool ripRelative = (maskStr.find('r') != std::string::npos);
+
+    // Initialize per-scan diagnostics.
+    const std::size_t preservedPatternBytes = g_lastPointerScanDebugInfo.patternBytes;
+    g_lastPointerScanDebugInfo = PointerScanDebugInfo{};
+    g_lastPointerScanDebugInfo.patternBytes = preservedPatternBytes;
+    g_lastPointerScanDebugInfo.startAddress = startAddress;
+    g_lastPointerScanDebugInfo.ripMode = ripRelative;
+    g_lastPointerScanDebugInfo.maskLen = maskStr.length();
+
+    // Determine the byte-width of the target value encoded in the mask ('t' characters).
+    const std::size_t tFirst = maskStr.find('t');
+    const std::size_t tLast = maskStr.find_last_of('t');
     int typelen = (tFirst != std::string::npos && tLast != std::string::npos)
                       ? static_cast<int>(tLast - tFirst + 1)
                       : 4;
@@ -107,9 +162,19 @@ DWORD EQGameScanner::findEQPointerOffset(DWORD startAddress, std::size_t blockSi
     file.seekg(startAddress, std::ios::beg);
     file.read(reinterpret_cast<char *>(buffer.data()), static_cast<std::streamsize>(blockSize));
 
-    // Helper lambda: read a value at a given index+offset in the buffer.
+    const std::size_t bytesRead = static_cast<std::size_t>(file.gcount());
+    g_lastPointerScanDebugInfo.bytesRead = bytesRead;
+    const std::size_t maskLen = maskStr.length();
+    if (bytesRead < maskLen)
+        return 0;
+
+    // Helper lambda: read the extracted 't' value at a given index+offset.
     const std::size_t tOffset = (tFirst != std::string::npos) ? tFirst : 0u;
-    auto readValue = [&](std::size_t base) -> uint32_t {
+    auto readExtractedValue = [&](std::size_t base) -> uint32_t {
+        const std::size_t valueSize = (typelen == 1) ? sizeof(uint8_t) : ((typelen == 2) ? sizeof(uint16_t) : sizeof(uint32_t));
+        if (base + tOffset + valueSize > bytesRead)
+            return 0xFFFFFFFFu;
+
         const uint8_t *p = buffer.data() + base + tOffset;
         if (typelen == 1)
             return static_cast<uint32_t>(*p);
@@ -119,6 +184,7 @@ DWORD EQGameScanner::findEQPointerOffset(DWORD startAddress, std::size_t blockSi
             std::memcpy(&w, p, sizeof(w));
             return static_cast<uint32_t>(w);
         }
+
         uint32_t dw{};
         std::memcpy(&dw, p, sizeof(dw));
         return dw;
@@ -126,24 +192,62 @@ DWORD EQGameScanner::findEQPointerOffset(DWORD startAddress, std::size_t blockSi
 
     // Search for a position that fits our masks in memory.
     // Thanks to dom1n1k for the piece of code this is based off of.
+    bool found = false;
     DWORD matchAddr = 0;
-    for (DWORD i = 0; i < static_cast<DWORD>(blockSize); ++i)
+    for (std::size_t i = 0; i + maskLen <= bytesRead; ++i)
     {
         if (compareData(buffer.data() + i, byteMask, charMask))
         {
-            const uint32_t checkRet = readValue(i);
+            if (!g_lastPointerScanDebugInfo.hasFirstMatchCandidate)
+            {
+                g_lastPointerScanDebugInfo.hasFirstMatchCandidate = true;
+                g_lastPointerScanDebugInfo.firstMatchCandidateIndex = i;
+            }
+
+            const uint32_t checkRet = readExtractedValue(i);
+            if (ripRelative)
+            {
+                // For RIP-relative signatures, accept the first candidate and resolve after the loop.
+                found = true;
+                matchAddr = static_cast<DWORD>(i);
+                break;
+            }
+
             if (checkRet < 536870912u)
             {
-                matchAddr = i;
+                found = true;
+                matchAddr = static_cast<DWORD>(i);
                 break;
             }
         }
     }
 
-    if (matchAddr == 0)
+    if (!found)
         return 0;
 
-    return static_cast<DWORD>(readValue(matchAddr));
+    const uint32_t extracted = readExtractedValue(matchAddr);
+
+    if (ripRelative)
+    {
+        // RIP-relative mode expects a 32-bit displacement in the extracted field.
+        if (typelen != 4 || tFirst == std::string::npos)
+            return 0;
+
+        int32_t disp32 = 0;
+        std::memcpy(&disp32, &extracted, sizeof(disp32));
+
+        const int64_t resolved = static_cast<int64_t>(startAddress) +
+                                 static_cast<int64_t>(matchAddr) +
+                                 static_cast<int64_t>(tOffset) + 4 +
+                                 static_cast<int64_t>(disp32);
+
+        if (resolved < 0 || resolved > 0xFFFFFFFFll)
+            return 0;
+
+        return static_cast<DWORD>(resolved);
+    }
+
+    return static_cast<DWORD>(extracted);
 }
 
 DWORD EQGameScanner::findEQStructureOffset(DWORD startAddress, std::size_t blockSize, const PBYTE byteMask, const PCHAR charMask, const QWORD baseEQPointerAddress)
@@ -159,11 +263,28 @@ DWORD EQGameScanner::findEQStructureOffset(DWORD startAddress, std::size_t block
 
     // Replace the EQPointer in our byteMask with the EQPointer given as an argument.
     // The location of the EQPointer is denoted by the letter o in our character mask.
-    const std::size_t oPos = std::string(charMask).find_first_of("o");
+    const std::size_t oPos = std::string(charMask).find('o');
     if (oPos != std::string::npos)
     {
-        PQWORD valueToChange = reinterpret_cast<PQWORD>(newByteMask.data() + oPos);
-        *valueToChange = baseEQPointerAddress;
+        // Respect the actual o-run width so we do not overwrite beyond the mask.
+        std::size_t oLen = 0;
+        while ((oPos + oLen) < maskLen && charMask[oPos + oLen] == 'o')
+            ++oLen;
+
+        if (oLen == sizeof(uint32_t))
+        {
+            const uint32_t ptr32 = static_cast<uint32_t>(baseEQPointerAddress);
+            std::memcpy(newByteMask.data() + oPos, &ptr32, sizeof(ptr32));
+        }
+        else if (oLen == sizeof(uint64_t))
+        {
+            const uint64_t ptr64 = static_cast<uint64_t>(baseEQPointerAddress);
+            std::memcpy(newByteMask.data() + oPos, &ptr64, sizeof(ptr64));
+        }
+        else
+        {
+            return 0;
+        }
     }
 
     // Use the updated byteMask to locate the EQStructureOffset
@@ -177,7 +298,7 @@ bool EQGameScanner::compareData(const uint8_t *data, PBYTE byteMask, PCHAR charM
 {
     for (; *charMask; ++charMask, ++data, ++byteMask)
     {
-        if ((*charMask == 'x' || *charMask == 'o') && *data != *byteMask)
+        if ((*charMask == 'x' || *charMask == 'o' || *charMask == 'r') && *data != *byteMask)
             return false;
     }
     return (*charMask) == '\0';
@@ -199,10 +320,14 @@ bool EQGameScanner::runPrimaryScan(std::ostringstream &out,
     string mypattern = ir_intf->readEscapeStrings(entry.iniSection, "Pattern");
     string mymask    = ir_intf->readStringEntry(entry.iniSection, "Mask", true);
 
-    DWORD matchAddr = findEQPointerOffset(static_cast<DWORD>(mystart), 0x100000,
+    // Feed pattern-byte count into the temporary debug output.
+    g_lastPointerScanDebugInfo.patternBytes = mypattern.size();
+
+    DWORD matchAddr = findEQPointerOffset(static_cast<DWORD>(mystart), kScannerDebugScanWindow,
                                           (PBYTE)mypattern.c_str(), (PCHAR)mymask.c_str());
 
     out << entry.outputLabel << "=0x" << std::hex << matchAddr;
+    appendScannerDebugLine(out);
 
     if (matchAddr != 0)
     {
@@ -301,11 +426,15 @@ void EQGameScanner::runSecondaryScan(std::ostringstream &out,
     string mypattern = ir_intf->readEscapeStrings(entry.iniSection, "Pattern");
     string mymask    = ir_intf->readStringEntry(entry.iniSection, "Mask", true);
 
-    QWORD matchAddr = findEQStructureOffset(static_cast<DWORD>(mystart), 0x100000,
+    // Feed pattern-byte count into the temporary debug output.
+    g_lastPointerScanDebugInfo.patternBytes = mypattern.size();
+
+    QWORD matchAddr = findEQStructureOffset(static_cast<DWORD>(mystart), kScannerDebugScanWindow,
                                             (PBYTE)mypattern.c_str(), (PCHAR)mymask.c_str(),
                                             baseAddr);
 
     out << entry.outputLabel << ":\r\n";
+    appendScannerDebugLine(out);
     out << "| Match Found @ " << ((matchAddr == 0) ? "FALSE" : "TRUE") << "\r\n";
     out << "| Offset -> 0x" << std::hex << matchAddr << "\r\n";
     out << "\r\n";
@@ -341,7 +470,7 @@ void EQGameScanner::ScanSecondary(HWND hDlg, IniReaderInterface *ir_intf, Networ
         QWORD mystart    = (QWORD)ir_intf->readIntegerEntry("CharInfo", "Start", true);
         string mypattern = ir_intf->readEscapeStrings("CharInfo", "Pattern");
         string mymask    = ir_intf->readStringEntry("CharInfo", "Mask", true);
-        DWORD scanned    = findEQPointerOffset(static_cast<DWORD>(mystart), 0x100000,
+        DWORD scanned    = findEQPointerOffset(static_cast<DWORD>(mystart), kScannerDebugScanWindow,
                                                (PBYTE)mypattern.c_str(), (PCHAR)mymask.c_str());
         charInfoBase = (scanned != 0) ? scanned : net_intf->current_offset((int)NetworkServer::OT_self);
     }
