@@ -219,11 +219,15 @@
     <ClInclude Include="include\Debugger.h" />
     <ClInclude Include="include\EQGameScanner.h" />
     <ClInclude Include="include\IniReader.h" />
+    <ClInclude Include="include\IServerUiNotifier.h" />
     <ClInclude Include="include\Item.h" />
+    <ClInclude Include="include\ITrayController.h" />
+    <ClInclude Include="include\LoggingServerUiNotifier.h" />
     <ClInclude Include="include\MemReader.h" />
-    <ClInclude Include="include\MySEQ.server.h" />
     <ClInclude Include="include\NetworkServer.h" />
+    <ClInclude Include="include\NullServerUiNotifier.h" />
     <ClInclude Include="include\resource.h" />
+    <ClInclude Include="include\ServerSessionRunner.h" />
     <ClInclude Include="include\Spawn.h" />
     <ClInclude Include="include\stdafx.h" />
     <ClInclude Include="include\targetver.h" />
@@ -237,6 +241,8 @@
     <ClCompile Include="src\MemReader.cpp" />
     <ClCompile Include="src\MySEQ.server.cpp" />
     <ClCompile Include="src\NetworkServer.cpp" />
+    <ClCompile Include="src\ServerLogic.cpp" />
+    <ClCompile Include="src\ServerSessionRunner.cpp" />
     <ClCompile Include="src\Spawn.cpp" />
     <ClCompile Include="src\stdafx.cpp">
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Create</PrecompiledHeader>

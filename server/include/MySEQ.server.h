@@ -34,6 +34,7 @@
 #include "Debugger.h"
 
 #include "ServerLogic.h"
+#include "IServerUiNotifier.h"
 
 using namespace std;
 
@@ -56,6 +57,8 @@ struct MySEQServerAppContext
     EQGameScanner scanner;
 
     ServerLogic serverLogic;
+
+    IServerUiNotifier* uiNotifier = nullptr;
 
     MySEQServerAppContext() : serverLogic(memReader, netServer, iniReader, runtime) {}
 };
