@@ -102,84 +102,31 @@ INT_PTR CALLBACK OffsetDialog(HWND, UINT, WPARAM, LPARAM);
 BOOL WINAPI CtrlHandler(DWORD dwCtrlType);
 
 // ---------------------------------------------------------------------------
-// Server-logic helpers — called by Win32 message handlers.
-// These functions own all server state changes; the callers own all UI updates.
+// UI-layer helpers — called by Win32 message handlers.
+// These functions call the ServerLogic layer and handle any UI-specific reporting.
+// The actual business logic is now in the ServerLogic class.
 // ---------------------------------------------------------------------------
 
-// FD_CLOSE / connection-crash: closes client socket, resets status to Listening.
-static void ServerOnClientDisconnected()
-{
-    MySEQServerAppContext &app = g_appContext;
-    app.netServer.closeClientSocket();
-    app.runtime.server_status = 1;
-}
-
-// FD_ACCEPT: picks up the eqgame process if not already held, accepts the
-// incoming client, and updates status to Connected (2) or Listening (1).
-static void ServerOnClientAccepted()
-{
-    MySEQServerAppContext &app = g_appContext;
-    if (app.memReader.getCurrentPID() == 0)
-        app.memReader.openFirstProcess("eqgame", false);
-    app.netServer.closeClientSocket();
-    app.netServer.openClientSocket();
-    app.runtime.check_delay = 0;
-    app.runtime.server_status = (app.memReader.getCurrentPID() == 0) ? 1 : 2;
-}
-
-// FD_READ: drives the memory-reader validity check and processes the received
-// packet.  Returns true when the caller should close the client socket.
-static bool ServerOnDataReceived()
-{
-    MySEQServerAppContext &app = g_appContext;
-    if (app.memReader.isValid())
-    {
-        app.runtime.check_delay = 0;
-        app.runtime.server_status = 2;
-    }
-    else
-    {
-        app.runtime.server_status = 1;
-        app.runtime.check_delay = (app.runtime.check_delay + 1) % 10;
-        if (app.runtime.check_delay == 2)
-            app.memReader.openFirstProcess("eqgame", false);
-    }
-    return app.netServer.processReceivedData(&app.memReader);
-}
-
-// IDC_BUTTON2 (Reload Offsets): reloads ini/config, re-initialises the network
-// server, and reopens the listener socket.  Returns the new patch-date string
-// so the caller can push it to the dialog control.
+// Load INI and config with error reporting to UI (if running in GUI mode)
 static bool LoadIniAndConfig(bool reportToGui)
 {
     MySEQServerAppContext &app = g_appContext;
 
-    try
+    auto result = app.serverLogic.loadIniAndConfig();
+    if (!result.success && reportToGui)
     {
-        app.iniReader.openFile(app.iniFile);
-        app.iniReader.openConfigFile(app.configIniFile);
-        return true;
+        MessageBox(h_MySEQServer ? h_MySEQServer : nullptr, result.errorMessage.c_str(),
+                   "Error Loading INI file", MB_OK | MB_ICONERROR);
     }
-    catch (const Exception &ex)
-    {
-        cout << ex.c_str() << endl;
-        if (reportToGui)
-        {
-            MessageBox(h_MySEQServer ? h_MySEQServer : nullptr, ex.c_str(), "Error Loading INI file", MB_OK | MB_ICONERROR);
-        }
-        return false;
-    }
+    return result.success;
 }
 
+// Reload offsets and return patch date string for UI display
 static const char *ServerReloadOffsets()
 {
     MySEQServerAppContext &app = g_appContext;
-    if (!LoadIniAndConfig(true))
-        return nullptr;
-    app.netServer.init(&app.iniReader);
-    app.netServer.closeListenerSocket();
-    app.runtime.running = app.netServer.openListenerSocket(false);
-    return app.iniReader.patchDate.c_str();
+    string patchDate = app.serverLogic.reloadOffsets();
+    return patchDate.empty() ? nullptr : patchDate.c_str();
 }
 
 void DoDebugLoop(void *dummy);
@@ -533,6 +480,9 @@ int APIENTRY _tWinMain(_In_ HINSTANCE hInstance,
     // Debug priviledges allow us to peek inside the EQ process.
     app.memReader.enableDebugPrivileges();
 
+    // Initialize ServerLogic with INI paths
+    app.serverLogic.setIniPaths(app.iniFile, app.configIniFile);
+
     if (!LoadIniAndConfig(true))
         return 0;
 
@@ -827,7 +777,7 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
 
         case FD_CLOSE: //Lost connection
             MessageBeep(MB_ICONERROR);
-            ServerOnClientDisconnected();
+            app.serverLogic.onClientDisconnected();
             if (h_MySEQServer)
             {
                 SetDlgItemText(h_MySEQServer, IDC_TEXT_STATUS, "Listening");
@@ -840,7 +790,7 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
         case FD_READ: //Incoming data to receive
         {
             bool eqWasValid = app.memReader.isValid();
-            bool disconnect = ServerOnDataReceived();
+            bool disconnect = app.serverLogic.onDataReceived();
             // if eqgame was just lost, clear the zone/name display
             if (!eqWasValid && !app.memReader.isValid() && h_MySEQServer)
             {
@@ -855,7 +805,7 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
         case FD_ACCEPT: //Incoming Client Connection
         {
             MessageBeep(MB_OK);
-            ServerOnClientAccepted();
+            app.serverLogic.onClientAccepted();
             if (h_MySEQServer)
             {
                 SetDlgItemText(h_MySEQServer, IDC_TEXT_STATUS,
@@ -866,7 +816,7 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
 
         case 658833440: // Connection crashed
         {
-            ServerOnClientDisconnected();
+            app.serverLogic.onClientDisconnected();
             if (h_MySEQServer)
             {
                 SetDlgItemText(h_MySEQServer, IDC_TEXT_STATUS, "Listening");

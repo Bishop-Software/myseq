@@ -33,6 +33,8 @@
 
 #include "Debugger.h"
 
+#include "ServerLogic.h"
+
 using namespace std;
 
 struct MySEQServerAppContext
@@ -52,6 +54,10 @@ struct MySEQServerAppContext
     NetworkServer netServer;
 
     EQGameScanner scanner;
+
+    ServerLogic serverLogic;
+
+    MySEQServerAppContext() : serverLogic(memReader, netServer, iniReader, runtime) {}
 };
 
 extern MySEQServerAppContext g_appContext;

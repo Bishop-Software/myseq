@@ -22,6 +22,7 @@ set(SERVER_SOURCES
     ${SERVER_SRC_DIR}/MemReader.cpp
     ${SERVER_SRC_DIR}/MySEQ.server.cpp
     ${SERVER_SRC_DIR}/NetworkServer.cpp
+    ${SERVER_SRC_DIR}/ServerLogic.cpp
     ${SERVER_SRC_DIR}/Spawn.cpp
     ${SERVER_SRC_DIR}/stdafx.cpp
     ${SERVER_SRC_DIR}/World.cpp
@@ -38,6 +39,7 @@ set(SERVER_HEADERS
     ${SERVER_INCLUDE_DIR}/MySEQ.server.h
     ${SERVER_INCLUDE_DIR}/NetworkServer.h
     ${SERVER_INCLUDE_DIR}/resource.h
+    ${SERVER_INCLUDE_DIR}/ServerLogic.h
     ${SERVER_INCLUDE_DIR}/Spawn.h
     ${SERVER_INCLUDE_DIR}/stdafx.h
     ${SERVER_INCLUDE_DIR}/targetver.h
