@@ -1,1 +1,1 @@
-myseq
+My Show EQ
