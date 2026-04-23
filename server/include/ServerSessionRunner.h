@@ -3,7 +3,7 @@
 #include <string>
 
 // Forward declarations
-class MySEQServerAppContext;
+struct MySEQServerAppContext;
 class IServerUiNotifier;
 
 /// Session state enumeration

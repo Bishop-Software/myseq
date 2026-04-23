@@ -7,10 +7,10 @@
   },
   "configurePresets": [
     {
-      "name": "base",
-      "hidden": true,
-      "description": "Base settings shared by all presets",
-      "binaryDir": "${sourceDir}/build/${presetName}",
+      "name": "x64",
+      "displayName": "MSVC x64",
+      "description": "Visual Studio multi-config build tree for x64",
+      "binaryDir": "${sourceDir}/build/x64",
       "generator": "Visual Studio 17 2022",
       "architecture": "x64",
       "cacheVariables": {
@@ -23,28 +23,10 @@
       }
     },
     {
-      "name": "debug",
-      "displayName": "Debug (MSVC x64)",
-      "description": "Debug build with full symbols",
-      "inherits": "base",
-      "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "Debug"
-      }
-    },
-    {
-      "name": "release",
-      "displayName": "Release (MSVC x64)",
-      "description": "Optimized release build",
-      "inherits": "base",
-      "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "Release"
-      }
-    },
-    {
       "name": "ci",
-      "displayName": "CI Release (MSVC x64)",
-      "description": "Preset used by CI pipelines — Release, no install prefix required",
-      "inherits": "release",
+      "displayName": "CI (MSVC x64)",
+      "description": "Preset used by CI pipelines",
+      "inherits": "x64",
       "cacheVariables": {
         "CMAKE_INSTALL_PREFIX": "${sourceDir}/dist"
       }
@@ -54,19 +36,21 @@
     {
       "name": "debug",
       "displayName": "Build Debug",
-      "configurePreset": "debug"
+      "configurePreset": "x64",
+      "configuration": "Debug"
     },
     {
       "name": "release",
       "displayName": "Build Release",
-      "configurePreset": "release"
+      "configurePreset": "x64",
+      "configuration": "Release"
     },
     {
       "name": "ci",
       "displayName": "Build CI",
       "configurePreset": "ci",
+      "configuration": "Release",
       "jobs": 0
     }
   ]
 }
-

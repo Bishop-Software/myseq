@@ -1,7 +1,6 @@
 #pragma once
 
 #include <string>
-#include <optional>
 
 /// Server status snapshot for UI updates
 struct ServerStatusSnapshot
