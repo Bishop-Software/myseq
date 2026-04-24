@@ -131,11 +131,10 @@ static bool LoadIniAndConfig(bool reportToGui)
 }
 
 // Reload offsets and return patch date string for UI display
-static const char *ServerReloadOffsets()
+static string ServerReloadOffsets()
 {
     MySEQServerAppContext &app = g_appContext;
-    string patchDate = app.serverLogic.reloadOffsets();
-    return patchDate.empty() ? nullptr : patchDate.c_str();
+    return app.serverLogic.reloadOffsets();
 }
 
 void DoDebugLoop(void *dummy);
@@ -1055,9 +1054,9 @@ INT_PTR CALLBACK ServerDialog(HWND hDlg, UINT message, WPARAM wParam, LPARAM lPa
         if (LOWORD(wParam) == IDC_BUTTON2)
         {
             // reload offsets
-            LPCSTR patchdate = ServerReloadOffsets();
-            if (patchdate)
-                SetDlgItemText(h_MySEQServer, IDC_TEXT_PATCH, patchdate);
+            string patchdate = ServerReloadOffsets();
+            if (!patchdate.empty())
+                SetDlgItemText(h_MySEQServer, IDC_TEXT_PATCH, patchdate.c_str());
         }
         if (LOWORD(wParam) == IDC_BUTTON3)
         {
@@ -1233,9 +1232,9 @@ INT_PTR CALLBACK OffsetDialog(HWND hDlg, UINT message, WPARAM wParam, LPARAM lPa
             if (app.scanner.ScanExecutable(hDlg, &app.iniReader, &app.netServer, true))
             {
                 // reload offsets and update patch date in GUI
-                LPCSTR patchdate = ServerReloadOffsets();
-                if (patchdate)
-                    SetDlgItemText(h_MySEQServer, IDC_TEXT_PATCH, patchdate);
+                string patchdate = ServerReloadOffsets();
+                if (!patchdate.empty())
+                    SetDlgItemText(h_MySEQServer, IDC_TEXT_PATCH, patchdate.c_str());
                 //EndDialog(hDlg, IDC_BUTTON2);
             }
             break;
