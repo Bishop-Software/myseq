@@ -74,10 +74,10 @@ void Item::init(IniReaderInterface *ir_intf)
 
     rawBuffer.resize(largestOffset);
 
-    cout << "Item: GroundItem Offsets read in." << endl;
+    std::cout << "Item: GroundItem Offsets read in." << std::endl;
 }
 
-void Item::setOffset(offset_types ot, int value, string name)
+void Item::setOffset(offset_types ot, int value, std::string name)
 
 {
 

@@ -40,7 +40,7 @@ struct itemBuffer_t
 
     float z{};
 
-    string name;
+    std::string name;
 
     UINT flags{};
 };
@@ -69,18 +69,18 @@ class Item
 
     UINT largestOffset;
 
-    string offsetNames[OT_max];
+    std::string offsetNames[OT_max];
 
-    vector<char> rawBuffer;
+    std::vector<char> rawBuffer;
 
     itemBuffer_t tempItemBuffer;
 
-    vector<itemBuffer_t> itemList;
+    std::vector<itemBuffer_t> itemList;
 
   private:
-    string extractRawString(offset_types ot)
+    std::string extractRawString(offset_types ot)
     {
-        return string(&rawBuffer[offsets[ot]]);
+        return std::string(&rawBuffer[offsets[ot]]);
     }
 
     float extractRawFloat(offset_types ot)
@@ -113,7 +113,7 @@ class Item
 
     void init(IniReaderInterface *ir_intf);
 
-    void setOffset(offset_types ot, int value, string name);
+    void setOffset(offset_types ot, int value, std::string name);
 
     void packItemBuffer(UINT flags);
 

@@ -20,6 +20,8 @@
 
 #include "StdAfx.h"
 
+using namespace std;
+
 #include "MemReader.h"
 
 #include <Psapi.h>
@@ -129,7 +131,7 @@ void MemReader::enableDebugPrivileges()
 
 /* Find the first process to match the given filename */
 
-bool MemReader::openFirstProcess(string filename, bool debug)
+bool MemReader::openFirstProcess(std::string filename, bool debug)
 
 {
     closeProcess();
@@ -139,7 +141,7 @@ bool MemReader::openFirstProcess(string filename, bool debug)
 
 /* Find the next process to match the given filename */
 
-bool MemReader::openNextProcess(string filename, bool debug)
+bool MemReader::openNextProcess(std::string filename, bool debug)
 
 {
 
@@ -209,7 +211,7 @@ bool MemReader::openProcessByPID(DWORD pid, bool debug)
 
 /* Find the first process to match the given filename */
 
-bool MemReader::openProcess(string filename, bool first, bool debug)
+bool MemReader::openProcess(std::string filename, bool first, bool debug)
 
 {
 
@@ -462,7 +464,7 @@ QWORD MemReader::extractRAWPointer(QWORD offset)
     return rtn;
 }
 
-string MemReader::extractString(QWORD offset)
+std::string MemReader::extractString(QWORD offset)
 {
     char buffer[50];
 
@@ -479,7 +481,7 @@ string MemReader::extractString(QWORD offset)
     return (string)buffer;
 }
 
-string MemReader::extractString2(QWORD offset)
+std::string MemReader::extractString2(QWORD offset)
 
 {
     // This one is for extracting a string that must begin with an alphanumeric

@@ -46,9 +46,6 @@
 // Windows platform.
 #include <windows.h>
 
-// TODO(tech-debt): remove this and qualify all std:: uses explicitly.
-using namespace std;  // NOLINT(google-build-using-namespace)
-
 #define EXCLEV_WARNING 1
 #define EXCLEV_ERROR   2
 

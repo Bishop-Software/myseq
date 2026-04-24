@@ -35,7 +35,7 @@ Spawn::Spawn(void)
     largestOffset = 0;
 }
 
-void Spawn::setOffset(offset_types ot, UINT value, string ptrName)
+void Spawn::setOffset(offset_types ot, UINT value, std::string ptrName)
 
 {
 
@@ -107,14 +107,14 @@ void Spawn::init(IniReaderInterface *ir_intf)
 
     rawBuffer.resize(largestOffset);
 
-    cout << "Spawn: Spawn Offsets read in." << endl;
+    std::cout << "Spawn: Spawn Offsets read in." << std::endl;
 }
 
 /* the rest of the net buffer can be filled in directly, but this makes
 
    it easier to pack in the string information */
 
-void Spawn::packNetBufferStrings(UINT flags, string firstName, string lastName)
+void Spawn::packNetBufferStrings(UINT flags, std::string firstName, std::string lastName)
 
 {
 

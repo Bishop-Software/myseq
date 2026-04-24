@@ -90,7 +90,7 @@ class NetworkServer : public NetworkServerInterface
 
     bool quickInfo;
 
-    string zoneName;
+    std::string zoneName;
 
     DWORD LastProcess;
 
@@ -172,7 +172,7 @@ class NetworkServer : public NetworkServerInterface
 
     bool requestContains(inc_packet_types pt);
 
-    string getCharName(MemReaderInterface *mr_intf);
+    std::string getCharName(MemReaderInterface *mr_intf);
 
     UINT current_offset(int type) override;
 

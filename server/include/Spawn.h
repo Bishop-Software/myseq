@@ -96,7 +96,7 @@ class Spawn
 
     UINT largestOffset;
 
-    vector<char> rawBuffer;
+    std::vector<char> rawBuffer;
 
     /*
 
@@ -130,7 +130,7 @@ class Spawn
 
     netBuffer_t tempNetBuffer{};
 
-    vector<netBuffer_t> spawnList;
+    std::vector<netBuffer_t> spawnList;
 
     //string name, lastname;
 
@@ -145,9 +145,9 @@ class Spawn
   private:
     UINT pSpawnZero{};
 
-    string extractRawString(offset_types ot)
+    std::string extractRawString(offset_types ot)
     {
-        return string(&rawBuffer[offsets[ot]]);
+        return std::string(&rawBuffer[offsets[ot]]);
     }
 
     float extractRawFloat(offset_types ot)
@@ -183,15 +183,15 @@ class Spawn
 
     UINT offsets[OT_max]{};
 
-    string ptrNames[OT_max];
+    std::string ptrNames[OT_max];
 
     Spawn(void);
 
-    void setOffset(offset_types ot, UINT value, string ptrName);
+    void setOffset(offset_types ot, UINT value, std::string ptrName);
 
     void init(IniReaderInterface *ir_intf);
 
-    void packNetBufferStrings(UINT flags, string firstname, string lastname);
+    void packNetBufferStrings(UINT flags, std::string firstname, std::string lastname);
 
     void packNetBufferRaw(UINT flags, QWORD _this);
 

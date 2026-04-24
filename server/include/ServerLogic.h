@@ -35,7 +35,7 @@ class ServerLogic
     struct LoadConfigResult
     {
         bool success;
-        string errorMessage;
+        std::string errorMessage;
     };
 
   private:
@@ -76,7 +76,7 @@ class ServerLogic
 
     // Reload offsets from files and reinitialize the network server
     // Returns patch date string on success, empty string on failure
-    string reloadOffsets();
+    std::string reloadOffsets();
 
     // --- ACCESSORS for UI to display ---
 

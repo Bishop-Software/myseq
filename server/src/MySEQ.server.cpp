@@ -20,6 +20,8 @@
 
 #include "stdafx.h"
 
+using namespace std;
+
 #include "MySEQ.server.h"
 
 #include <WinSvc.h>
@@ -33,8 +35,6 @@
 #include <windowsx.h>   // GET_X_LPARAM, GET_Y_LPARAM for WM_CONTEXTMENU
 
 #include "EQGameScanner.h"
-
-using namespace std;
 
 // Credits:
 //

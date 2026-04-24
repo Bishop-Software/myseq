@@ -26,6 +26,8 @@
 
 #include <limits>
 
+using namespace std;
+
 // Macro to assist in decoding escape sequence
 #define IS_HEX_CHAR(st) ((st >= _T('0')) && (st <= _T('9'))) || ((st >= _T('a')) && (st <= _T('f'))) || ((st >= _T('A')) && (st <= _T('F')))
 
@@ -96,13 +98,13 @@ IniReader::IniReader()
 
 IniReader::~IniReader() = default;
 
-string IniReader::GetPatchDate() const
+std::string IniReader::GetPatchDate() const
 {
 
     return patchDate;
 }
 
-void IniReader::openFile(string _filename)
+void IniReader::openFile(std::string _filename)
 
 {
 
@@ -130,7 +132,7 @@ void IniReader::openFile(string _filename)
     }
 }
 
-void IniReader::openConfigFile(string _filename)
+void IniReader::openConfigFile(std::string _filename)
 
 {
 
@@ -149,7 +151,7 @@ void IniReader::openConfigFile(string _filename)
     cout << "ConfigIniFile: " << filename << endl;
 }
 
-string IniReader::readStringEntry(string section, string entry, bool config)
+std::string IniReader::readStringEntry(std::string section, std::string entry, bool config)
 
 {
 
@@ -169,7 +171,7 @@ string IniReader::readStringEntry(string section, string entry, bool config)
     return rtn;
 }
 
-string IniReader::readEscapeStrings(string section, string entry)
+std::string IniReader::readEscapeStrings(std::string section, std::string entry)
 
 {
 
@@ -243,7 +245,7 @@ string IniReader::readEscapeStrings(string section, string entry)
     return rtn;
 }
 
-QWORD IniReader::readIntegerEntry(string section, string entry, bool config)
+QWORD IniReader::readIntegerEntry(std::string section, std::string entry, bool config)
 
 {
 
@@ -316,7 +318,7 @@ ServerConfigModel IniReader::readServerConfigModel()
     return config;
 }
 
-bool IniReader::writeStringEntry(string section, string entry, string value, bool config)
+bool IniReader::writeStringEntry(std::string section, std::string entry, std::string value, bool config)
 
 {
 

@@ -3,8 +3,6 @@
 #include "MySEQ.server.h"
 #include <iostream>
 
-using namespace std;
-
 ServerSessionRunner::ServerSessionRunner(MySEQServerAppContext* appContext)
     : m_appContext(appContext),
     m_state(SessionState::Idle),
@@ -351,12 +349,12 @@ void ServerSessionRunner::RunConsoleLoop()
             {
                 TransitionTo(SessionState::Connected);
 
-                cout << "Client connected. Processing data..." << endl;
+                std::cout <<"Client connected. Processing data..." << std::endl;
                 m_appContext->netServer.enterReceiveLoop(&m_appContext->memReader);
 
                 HandleClientDisconnected();
 
-                cout << "Client disconnected. Listening for new connections..." << endl;
+                std::cout <<"Client disconnected. Listening for new connections..." << std::endl;
             }
 
             CloseClientSocket();
@@ -370,7 +368,7 @@ void ServerSessionRunner::RunDebugLoop()
 {
     // Debug mode: handled separately via DoDebugLoop thread
     // This is a placeholder; actual debug loop runs in a separate thread
-    cout << "Debug loop running..." << endl;
+    std::cout <<"Debug loop running..." << std::endl;
     m_appContext->debugger.enterDebugLoop(&m_appContext->memReader, &m_appContext->iniReader);
 }
 

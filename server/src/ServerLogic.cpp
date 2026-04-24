@@ -45,7 +45,7 @@ ServerLogic::LoadConfigResult ServerLogic::loadIniInternal()
     catch (const Exception &ex)
     {
         // Return error without UI side-effects (no MessageBox)
-        return {false, string(ex.c_str())};
+        return {false, std::string(ex.c_str())};
     }
 }
 
@@ -98,7 +98,7 @@ bool ServerLogic::onDataReceived()
     return netServer.processReceivedData(&memReader);
 }
 
-string ServerLogic::reloadOffsets()
+std::string ServerLogic::reloadOffsets()
 {
     // Reload offsets: reloads ini/config, re-initialises the network
     // server, and reopens the listener socket.
@@ -107,7 +107,7 @@ string ServerLogic::reloadOffsets()
     if (!result.success)
     {
         // Caller will handle displaying the error message
-        cout << result.errorMessage << endl;
+        std::cout << result.errorMessage << std::endl;
         return "";
     }
 
@@ -115,7 +115,7 @@ string ServerLogic::reloadOffsets()
     netServer.closeListenerSocket();
     runtime.running = netServer.openListenerSocket(false);
 
-    return string(iniReader.patchDate.c_str());
+    return std::string(iniReader.patchDate.c_str());
 }
 
 const char *ServerLogic::getPatchDate() const

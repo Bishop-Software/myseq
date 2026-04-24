@@ -23,6 +23,8 @@
 #include <cstdlib>
 #include <string>
 
+using namespace std;
+
 #define TO_LOWER(str) (transform(str.begin(), str.end(), str.begin(), (int (*)(int))tolower))
 
 #define DISPLAY_SPAWN_ITEM(off, member) cout << "    " << spawnParser.ptrNames[spawnParser.off] << " -> " << spawnParser.tempNetBuffer.member << endl
@@ -43,7 +45,7 @@ bool Debugger::setOffset(offset_types ot, QWORD value)
     return true;
 }
 
-void Debugger::setOffset(offset_types ot, QWORD value, string ptrName)
+void Debugger::setOffset(offset_types ot, QWORD value, std::string ptrName)
 {
     setOffset(ot, value);
 
@@ -284,7 +286,7 @@ void Debugger::displayCurrentOffsets()
     cout << endl;
 }
 
-void Debugger::setOffset(bool primary, string args)
+void Debugger::setOffset(bool primary, std::string args)
 {
     int parm1Int, parm2Int, i, OT_max;
 
@@ -613,7 +615,7 @@ void Debugger::scanForPtr(MemReaderInterface *mr_intf, QWORD pSearch, QWORD pSta
     }
 }
 
-void Debugger::scanForString(MemReaderInterface *mr_intf, offset_types ot, QWORD size, string searchStr)
+void Debugger::scanForString(MemReaderInterface *mr_intf, offset_types ot, QWORD size, std::string searchStr)
 {
     QWORD pMem, pStart, pDeepMem, pDeepMem2, nameOffset;
 
@@ -734,7 +736,7 @@ void Debugger::scanForString(MemReaderInterface *mr_intf, offset_types ot, QWORD
     }
 }
 
-void Debugger::showProcesses(MemReaderInterface *mr_intf, string processName)
+void Debugger::showProcesses(MemReaderInterface *mr_intf, std::string processName)
 {
     if (processName == "")
         processName = "eqgame";
@@ -747,7 +749,7 @@ void Debugger::showProcesses(MemReaderInterface *mr_intf, string processName)
     };
 }
 
-void Debugger::scanForFloatFromTarget(MemReaderInterface *mr_intf, string args)
+void Debugger::scanForFloatFromTarget(MemReaderInterface *mr_intf, std::string args)
 {
     QWORD pStart;
 
@@ -756,7 +758,7 @@ void Debugger::scanForFloatFromTarget(MemReaderInterface *mr_intf, string args)
     scanForFloat(mr_intf, args, pStart, false);
 }
 
-void Debugger::scanForFloatFromSelf(MemReaderInterface *mr_intf, string args)
+void Debugger::scanForFloatFromSelf(MemReaderInterface *mr_intf, std::string args)
 {
     QWORD pStart;
 
@@ -765,7 +767,7 @@ void Debugger::scanForFloatFromSelf(MemReaderInterface *mr_intf, string args)
     scanForFloat(mr_intf, args, pStart, false);
 }
 
-void Debugger::scanForUINTFromSelf(MemReaderInterface *mr_intf, QWORD size, string args)
+void Debugger::scanForUINTFromSelf(MemReaderInterface *mr_intf, QWORD size, std::string args)
 {
     QWORD pStart;
 
@@ -774,7 +776,7 @@ void Debugger::scanForUINTFromSelf(MemReaderInterface *mr_intf, QWORD size, stri
     scanForUINT(mr_intf, pStart, size, 4, args);
 }
 
-void Debugger::scanForBYTEFromTarget(MemReaderInterface *mr_intf, QWORD size, string args)
+void Debugger::scanForBYTEFromTarget(MemReaderInterface *mr_intf, QWORD size, std::string args)
 {
     QWORD pStart;
 
@@ -783,7 +785,7 @@ void Debugger::scanForBYTEFromTarget(MemReaderInterface *mr_intf, QWORD size, st
     scanForUINT(mr_intf, pStart, size, 2, args);
 }
 
-void Debugger::scanForBYTEFromSelf(MemReaderInterface *mr_intf, QWORD size, string args)
+void Debugger::scanForBYTEFromSelf(MemReaderInterface *mr_intf, QWORD size, std::string args)
 {
     QWORD pStart;
 
@@ -792,7 +794,7 @@ void Debugger::scanForBYTEFromSelf(MemReaderInterface *mr_intf, QWORD size, stri
     scanForUINT(mr_intf, pStart, size, 2, args);
 }
 
-void Debugger::scanForFloatFromAddress(MemReaderInterface *mr_intf, string args)
+void Debugger::scanForFloatFromAddress(MemReaderInterface *mr_intf, std::string args)
 {
     vector<string> tokens;
 
@@ -801,7 +803,7 @@ void Debugger::scanForFloatFromAddress(MemReaderInterface *mr_intf, string args)
     scanForFloat(mr_intf, args, (QWORD)strtoull(tokens[3].c_str(), nullptr, 16), false);
 }
 
-void Debugger::scanForFloat(MemReaderInterface *mr_intf, string args, QWORD pStart, bool yankPstart)
+void Debugger::scanForFloat(MemReaderInterface *mr_intf, std::string args, QWORD pStart, bool yankPstart)
 {
     const int INVALID = -100000;
 
@@ -960,7 +962,7 @@ void Debugger::scanForFloat(MemReaderInterface *mr_intf, string args, QWORD pSta
     }
 }
 
-void Debugger::scanForWorldFromDate(MemReaderInterface *mr_intf, offset_types ot, QWORD size, string args)
+void Debugger::scanForWorldFromDate(MemReaderInterface *mr_intf, offset_types ot, QWORD size, std::string args)
 {
     UINT yFind, yTemp;
 
@@ -1054,7 +1056,7 @@ void Debugger::scanForWorldFromDate(MemReaderInterface *mr_intf, offset_types ot
     }
 }
 
-void Debugger::scanForUINT(MemReaderInterface *mr_intf, QWORD pStart, QWORD size, UINT length, string args)
+void Debugger::scanForUINT(MemReaderInterface *mr_intf, QWORD pStart, QWORD size, UINT length, std::string args)
 {
     UINT Temp{};
 
@@ -1103,7 +1105,7 @@ void Debugger::scanForUINT(MemReaderInterface *mr_intf, QWORD pStart, QWORD size
     }
 }
 
-int Debugger::tokenizeString(string input, vector<string> &tokens)
+int Debugger::tokenizeString(std::string input, std::vector<std::string> &tokens)
 {
     string::size_type from = 0;
 
@@ -1123,7 +1125,7 @@ int Debugger::tokenizeString(string input, vector<string> &tokens)
     return (int)tokens.size();
 }
 
-int Debugger::tokenizeDate(string input, vector<string> &tokens)
+int Debugger::tokenizeDate(std::string input, std::vector<std::string> &tokens)
 {
     string::size_type from = 0;
 

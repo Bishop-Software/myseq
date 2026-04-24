@@ -71,10 +71,10 @@ void World::init(IniReaderInterface *ir_intf)
 
     rawBuffer.resize(largestOffset);
 
-    cout << "World: WorldInfo Offsets read in." << endl;
+    std::cout << "World: WorldInfo Offsets read in." << std::endl;
 }
 
-void World::setOffset(offset_types ot, int value, string name)
+void World::setOffset(offset_types ot, int value, std::string name)
 
 {
 

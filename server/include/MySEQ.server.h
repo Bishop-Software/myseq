@@ -36,8 +36,6 @@
 #include "ServerLogic.h"
 #include "IServerUiNotifier.h"
 
-using namespace std;
-
 struct MySEQServerAppContext
 
 {

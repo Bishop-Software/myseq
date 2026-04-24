@@ -64,18 +64,18 @@ class World
 
     UINT largestOffset;
 
-    string offsetNames[(UINT)World::offset_types::OT_max];
+    std::string offsetNames[(UINT)World::offset_types::OT_max];
 
-    vector<char> rawBuffer;
+    std::vector<char> rawBuffer;
 
     worldBuffer_t tempWorldBuffer{};
 
-    vector<worldBuffer_t> worldList;
+    std::vector<worldBuffer_t> worldList;
 
   private:
-    string extractRawString(World::offset_types ot)
+    std::string extractRawString(World::offset_types ot)
     {
-        return string(&rawBuffer[World::offsets[(UINT)ot]]);
+        return std::string(&rawBuffer[World::offsets[(UINT)ot]]);
     }
 
     float extractRawFloat(World::offset_types ot)
@@ -108,7 +108,7 @@ class World
 
     void init(IniReaderInterface *ir_intf);
 
-    void setOffset(World::offset_types ot, int value, string name);
+    void setOffset(World::offset_types ot, int value, std::string name);
 
     void packWorldBuffer(UINT flags);
 

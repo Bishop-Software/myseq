@@ -59,7 +59,7 @@ class Debugger
 
     void applyPrimaryOffsets(const PrimaryOffsets &primaryOffsets);
 
-    string ptrNames[OT_max];
+    std::string ptrNames[OT_max];
 
     void init(IniReaderInterface *ir_intf);
 
@@ -67,9 +67,9 @@ class Debugger
 
     bool setOffset(offset_types ot, QWORD value);
 
-    void setOffset(offset_types ot, QWORD value, string ptrName);
+    void setOffset(offset_types ot, QWORD value, std::string ptrName);
 
-    void setOffset(bool primary, string userInput);
+    void setOffset(bool primary, std::string userInput);
 
     void printMenu();
 
@@ -81,31 +81,31 @@ class Debugger
 
     void scanForPtr(MemReaderInterface *mr_intf, QWORD pSearch, QWORD pStart, QWORD size);
 
-    void scanForString(MemReaderInterface *mr_intf, offset_types ot, QWORD size, string searchStr);
+    void scanForString(MemReaderInterface *mr_intf, offset_types ot, QWORD size, std::string searchStr);
 
-    void scanForWorldFromDate(MemReaderInterface *mr_intf, offset_types ot, QWORD size, string args);
+    void scanForWorldFromDate(MemReaderInterface *mr_intf, offset_types ot, QWORD size, std::string args);
 
-    void scanForUINT(MemReaderInterface *mr_intf, QWORD pStart, QWORD size, UINT length, string args);
+    void scanForUINT(MemReaderInterface *mr_intf, QWORD pStart, QWORD size, UINT length, std::string args);
 
-    void showProcesses(MemReaderInterface *mr_intf, string processName);
+    void showProcesses(MemReaderInterface *mr_intf, std::string processName);
 
-    void scanForFloatFromTarget(MemReaderInterface *mr_intf, string args);
+    void scanForFloatFromTarget(MemReaderInterface *mr_intf, std::string args);
 
-    void scanForFloatFromSelf(MemReaderInterface *mr_intf, string args);
+    void scanForFloatFromSelf(MemReaderInterface *mr_intf, std::string args);
 
-    void scanForUINTFromSelf(MemReaderInterface *mr_intf, QWORD size, string args);
+    void scanForUINTFromSelf(MemReaderInterface *mr_intf, QWORD size, std::string args);
 
-    void scanForBYTEFromTarget(MemReaderInterface *mr_intf, QWORD size, string args);
+    void scanForBYTEFromTarget(MemReaderInterface *mr_intf, QWORD size, std::string args);
 
-    void scanForBYTEFromSelf(MemReaderInterface *mr_intf, QWORD size, string args);
+    void scanForBYTEFromSelf(MemReaderInterface *mr_intf, QWORD size, std::string args);
 
-    void scanForFloatFromAddress(MemReaderInterface *mr_intf, string args);
+    void scanForFloatFromAddress(MemReaderInterface *mr_intf, std::string args);
 
-    void scanForFloat(MemReaderInterface *mr_intf, string args, QWORD pStart, bool yankPstart);
+    void scanForFloat(MemReaderInterface *mr_intf, std::string args, QWORD pStart, bool yankPstart);
 
-    int tokenizeString(string input, vector<string> &tokens);
+    int tokenizeString(std::string input, std::vector<std::string> &tokens);
 
-    int tokenizeDate(string input, vector<string> &tokens);
+    int tokenizeDate(std::string input, std::vector<std::string> &tokens);
 
   public:
     Debugger();

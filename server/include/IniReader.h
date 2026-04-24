@@ -58,21 +58,21 @@ class IniReaderInterface
     virtual ~IniReaderInterface() = default;
 
     // Loads the main INI and throws on invalid content; callers own user/service reporting.
-    virtual void openFile(string filename) = 0;
+    virtual void openFile(std::string filename) = 0;
 
     // Loads server config INI without direct UI side effects.
-    virtual void openConfigFile(string filename) = 0;
+    virtual void openConfigFile(std::string filename) = 0;
 
-    virtual string readStringEntry(string section, string entry, bool config = false) = 0;
+    virtual std::string readStringEntry(std::string section, std::string entry, bool config = false) = 0;
 
-    virtual QWORD readIntegerEntry(string section, string entry, bool config = false) = 0;
+    virtual QWORD readIntegerEntry(std::string section, std::string entry, bool config = false) = 0;
 
     // Returns validated server port + primary offsets with actionable errors for bad INI keys.
     virtual ServerConfigModel readServerConfigModel() = 0;
 
-    virtual bool writeStringEntry(string section, string entry, string value, bool config = false) = 0;
+    virtual bool writeStringEntry(std::string section, std::string entry, std::string value, bool config = false) = 0;
 
-    virtual string readEscapeStrings(string section, string entry) = 0;
+    virtual std::string readEscapeStrings(std::string section, std::string entry) = 0;
 };
 
 class IniReader : public IniReaderInterface
@@ -84,32 +84,32 @@ class IniReader : public IniReaderInterface
     ~IniReader() override;
 
   private:
-    string filename;
+    std::string filename;
 
-    string configfilename;
+    std::string configfilename;
 
     _TCHAR buffer[255]{};
 
     bool StartMinimized;
 
   public:
-    void openFile(string filename) override;
+    void openFile(std::string filename) override;
 
-    void openConfigFile(string filename) override;
+    void openConfigFile(std::string filename) override;
 
-    string readStringEntry(string section, string entry, bool config = false) override;
+    std::string readStringEntry(std::string section, std::string entry, bool config = false) override;
 
-    string readEscapeStrings(string section, string entry) override;
+    std::string readEscapeStrings(std::string section, std::string entry) override;
 
-    QWORD readIntegerEntry(string section, string entry, bool config = false) override;
+    QWORD readIntegerEntry(std::string section, std::string entry, bool config = false) override;
 
     ServerConfigModel readServerConfigModel() override;
 
-    bool writeStringEntry(string section, string entry, string value, bool config = false) override;
+    bool writeStringEntry(std::string section, std::string entry, std::string value, bool config = false) override;
 
-    string GetPatchDate() const;
+    std::string GetPatchDate() const;
 
-    string patchDate;
+    std::string patchDate;
 
     bool GetStartMinimized()
     {

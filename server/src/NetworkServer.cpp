@@ -18,6 +18,8 @@
   ==============================================================================*/
 
 #include "StdAfx.h"
+
+using namespace std;
 #define _WINSOCK_DEPRECATED_NO_WARNINGS
 
 #include "NetworkServer.h"
@@ -289,7 +291,7 @@ bool NetworkServer::requestContains(inc_packet_types pt)
     return ((clientRequest & pt) != 0);
 }
 
-string NetworkServer::getCharName(MemReaderInterface *mr_intf)
+std::string NetworkServer::getCharName(MemReaderInterface *mr_intf)
 {
     // get current character name
     string rtn = "";

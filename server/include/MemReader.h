@@ -39,17 +39,17 @@ class MemReaderInterface
 
     virtual bool isValid() = 0;
 
-    virtual bool openFirstProcess(string filename, bool debug = false) = 0;
+    virtual bool openFirstProcess(std::string filename, bool debug = false) = 0;
 
-    virtual bool openNextProcess(string filename, bool debug = false) = 0;
+    virtual bool openNextProcess(std::string filename, bool debug = false) = 0;
 
     virtual QWORD extractPointer(QWORD offset) = 0;
 
     virtual QWORD extractRAWPointer(QWORD offset) = 0;
 
-    virtual string extractString(QWORD offset) = 0;
+    virtual std::string extractString(QWORD offset) = 0;
 
-    virtual string extractString2(QWORD offset) = 0;
+    virtual std::string extractString2(QWORD offset) = 0;
 
     virtual bool extractToBuffer(QWORD offset, char *buffer, UINT size) = 0;
 
@@ -71,7 +71,7 @@ class MemReader : public MemReaderInterface
 {
 
   private:
-    string originalFilename;
+    std::string originalFilename;
 
     //HANDLE 	currentEQProcessHandle;
 
@@ -83,7 +83,7 @@ class MemReader : public MemReaderInterface
 
     void resetProcessState();
 
-    bool openProcess(string filename, bool first, bool debug);
+    bool openProcess(std::string filename, bool first, bool debug);
 
   protected:
     HANDLE currentEQProcessHandle;
@@ -104,9 +104,9 @@ class MemReader : public MemReaderInterface
 
     void enableDebugPrivileges();
 
-    bool openFirstProcess(string filename, bool debug = false) override;
+    bool openFirstProcess(std::string filename, bool debug = false) override;
 
-    bool openNextProcess(string filename, bool debug = false) override;
+    bool openNextProcess(std::string filename, bool debug = false) override;
 
     // Open a process by exact PID. Returns true if the process was found and opened.
     bool openProcessByPID(DWORD pid, bool debug = false);
@@ -119,9 +119,9 @@ class MemReader : public MemReaderInterface
 
     QWORD extractRAWPointer(QWORD offset) override;
 
-    string extractString(QWORD offset) override;
+    std::string extractString(QWORD offset) override;
 
-    string extractString2(QWORD offset) override;
+    std::string extractString2(QWORD offset) override;
 
     bool extractToBuffer(QWORD offset, char *buffer, UINT size) override;
 
