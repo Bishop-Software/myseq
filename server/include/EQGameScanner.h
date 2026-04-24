@@ -21,11 +21,29 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 
 #include <windows.h> // Provides "Windows Style" Type Definitions
 #include "IniReader.h"
 #include "NetworkServer.h"
 #include "resource.h"
+
+/// One entry in the PE section table.
+struct PESectionInfo
+{
+    char  name[9];           // null-terminated (IMAGE_SIZEOF_SHORT_NAME = 8)
+    DWORD virtualAddress;    // RVA of section start in loaded image
+    DWORD pointerToRawData;  // file byte offset of section data
+    DWORD sizeOfRawData;     // size of section data in the file
+};
+
+/// Result of parsing the PE optional header and section table from the exe.
+struct PEImageInfo
+{
+    bool  valid = false;
+    QWORD imageBase = 0;
+    std::vector<PESectionInfo> sections;
+};
 
 class EQGameScanner
 {
@@ -36,8 +54,9 @@ class EQGameScanner
   public:
     bool executableExists() const;
     void setExe(TCHAR *str);
-    DWORD findEQPointerOffset(DWORD startAddress, std::size_t blockSize, const PBYTE byteMask, const PCHAR charMask);
-    DWORD findEQStructureOffset(DWORD startAddress, std::size_t blockSize, const PBYTE byteMask, const PCHAR charMask, const QWORD baseEQPointerAddress);
+    bool parsePEHeaders(PEImageInfo &out) const;
+    QWORD findEQPointerOffset(QWORD startAddress, std::size_t blockSize, const PBYTE byteMask, const PCHAR charMask);
+    QWORD findEQStructureOffset(QWORD startAddress, std::size_t blockSize, const PBYTE byteMask, const PCHAR charMask, const QWORD baseEQPointerAddress);
     bool ScanExecutable(HWND hDlg, IniReaderInterface *ir_intf, NetworkServerInterface *net_intf, bool write_out = false);
     void ScanSecondary(HWND hDlg, IniReaderInterface *ir_intf, NetworkServerInterface *net_intf);
 

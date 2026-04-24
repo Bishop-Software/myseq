@@ -36,7 +36,7 @@ static const std::size_t kScannerDebugScanWindow = 0x300000;
 
 struct PointerScanDebugInfo
 {
-    DWORD startAddress = 0;
+    QWORD startAddress = 0;
     std::size_t maskLen = 0;
     std::size_t patternBytes = 0;
     std::size_t bytesRead = 0;
@@ -66,6 +66,26 @@ static void appendScannerDebugLine(std::ostringstream &out)
 
     out << "\r\n";
 }
+
+/// Convert a raw file byte offset into a virtual address using the loaded
+/// section table. Returns 0 if the offset does not fall within any section.
+static QWORD fileOffsetToVA(QWORD fileOffset, const PEImageInfo &info)
+{
+    for (const auto &section : info.sections)
+    {
+        if (section.pointerToRawData == 0 || section.sizeOfRawData == 0)
+            continue;
+        if (fileOffset >= section.pointerToRawData &&
+            fileOffset <  section.pointerToRawData + section.sizeOfRawData)
+        {
+            return info.imageBase
+                   + section.virtualAddress
+                   + (fileOffset - section.pointerToRawData);
+        }
+    }
+    return 0;
+}
+
 } // namespace
 
 /*
@@ -124,7 +144,76 @@ bool EQGameScanner::executableExists() const
     return false;
 }
 
-DWORD EQGameScanner::findEQPointerOffset(DWORD startAddress, std::size_t blockSize, const PBYTE byteMask, const PCHAR charMask)
+bool EQGameScanner::parsePEHeaders(PEImageInfo &out) const
+{
+    out = PEImageInfo{};
+
+    std::ifstream file(executablePath.c_str(), std::ios::in | std::ios::binary);
+    if (!file)
+        return false;
+
+    // DOS header — verify MZ signature and find the PE header offset.
+    IMAGE_DOS_HEADER dosHeader{};
+    file.read(reinterpret_cast<char *>(&dosHeader), sizeof(dosHeader));
+    if (static_cast<std::size_t>(file.gcount()) != sizeof(dosHeader))
+        return false;
+    if (dosHeader.e_magic != IMAGE_DOS_SIGNATURE)
+        return false;
+
+    // PE signature ("PE\0\0").
+    file.seekg(dosHeader.e_lfanew, std::ios::beg);
+    DWORD peSignature = 0;
+    file.read(reinterpret_cast<char *>(&peSignature), sizeof(peSignature));
+    if (static_cast<std::size_t>(file.gcount()) != sizeof(peSignature))
+        return false;
+    if (peSignature != IMAGE_NT_SIGNATURE)
+        return false;
+
+    // File header — number of sections and optional header size.
+    IMAGE_FILE_HEADER fileHeader{};
+    file.read(reinterpret_cast<char *>(&fileHeader), sizeof(fileHeader));
+    if (static_cast<std::size_t>(file.gcount()) != sizeof(fileHeader))
+        return false;
+
+    // Optional header — 64-bit only.
+    IMAGE_OPTIONAL_HEADER64 optHeader{};
+    file.read(reinterpret_cast<char *>(&optHeader), sizeof(optHeader));
+    if (static_cast<std::size_t>(file.gcount()) != sizeof(optHeader))
+        return false;
+    if (optHeader.Magic != IMAGE_NT_OPTIONAL_HDR64_MAGIC)
+        return false;
+
+    out.imageBase = static_cast<QWORD>(optHeader.ImageBase);
+
+    // Section headers follow at a fixed offset from the PE signature.
+    const DWORD sectionTableOffset = dosHeader.e_lfanew
+                                   + sizeof(DWORD)              // PE signature
+                                   + sizeof(IMAGE_FILE_HEADER)
+                                   + fileHeader.SizeOfOptionalHeader;
+    file.seekg(sectionTableOffset, std::ios::beg);
+
+    out.sections.reserve(fileHeader.NumberOfSections);
+    for (WORD i = 0; i < fileHeader.NumberOfSections; ++i)
+    {
+        IMAGE_SECTION_HEADER sh{};
+        file.read(reinterpret_cast<char *>(&sh), sizeof(sh));
+        if (static_cast<std::size_t>(file.gcount()) != sizeof(sh))
+            break;
+
+        PESectionInfo info{};
+        std::memcpy(info.name, sh.Name, IMAGE_SIZEOF_SHORT_NAME);
+        info.name[IMAGE_SIZEOF_SHORT_NAME] = '\0';
+        info.virtualAddress   = sh.VirtualAddress;
+        info.pointerToRawData = sh.PointerToRawData;
+        info.sizeOfRawData    = sh.SizeOfRawData;
+        out.sections.push_back(info);
+    }
+
+    out.valid = true;
+    return true;
+}
+
+QWORD EQGameScanner::findEQPointerOffset(QWORD startAddress, std::size_t blockSize, const PBYTE byteMask, const PCHAR charMask)
 {
     std::ifstream file(executablePath.c_str(), std::ios::in | std::ios::binary);
 
@@ -138,6 +227,12 @@ DWORD EQGameScanner::findEQPointerOffset(DWORD startAddress, std::size_t blockSi
 
     // 'r' anywhere in the mask enables RIP-relative resolution using the extracted 't' field.
     const bool ripRelative = (maskStr.find('r') != std::string::npos);
+
+    // Parse PE headers now so the RIP resolver has section VA mapping available.
+    // Only required for RIP mode, but parsing upfront avoids a second file open later.
+    PEImageInfo peInfo;
+    if (ripRelative && !parsePEHeaders(peInfo))
+        return 0;
 
     // Initialize per-scan diagnostics.
     const std::size_t preservedPatternBytes = g_lastPointerScanDebugInfo.patternBytes;
@@ -195,7 +290,7 @@ DWORD EQGameScanner::findEQPointerOffset(DWORD startAddress, std::size_t blockSi
     // Search for a position that fits our masks in memory.
     // Thanks to dom1n1k for the piece of code this is based off of.
     bool found = false;
-    DWORD matchAddr = 0;
+    QWORD matchAddr = 0;
     for (std::size_t i = 0; i + maskLen <= bytesRead; ++i)
     {
         if (compareData(buffer.data() + i, byteMask, charMask))
@@ -211,14 +306,14 @@ DWORD EQGameScanner::findEQPointerOffset(DWORD startAddress, std::size_t blockSi
             {
                 // For RIP-relative signatures, accept the first candidate and resolve after the loop.
                 found = true;
-                matchAddr = static_cast<DWORD>(i);
+                matchAddr = static_cast<QWORD>(i);
                 break;
             }
 
             if (checkRet < 536870912u)
             {
                 found = true;
-                matchAddr = static_cast<DWORD>(i);
+                matchAddr = static_cast<QWORD>(i);
                 break;
             }
         }
@@ -238,23 +333,31 @@ DWORD EQGameScanner::findEQPointerOffset(DWORD startAddress, std::size_t blockSi
         int32_t disp32 = 0;
         std::memcpy(&disp32, &extracted, sizeof(disp32));
 
-        const int64_t resolved = static_cast<int64_t>(startAddress) +
-                                 static_cast<int64_t>(matchAddr) +
-                                 static_cast<int64_t>(tOffset) + 4 +
-                                 static_cast<int64_t>(disp32);
-
-        if (resolved < 0 || resolved > 0xFFFFFFFFll)
+        // The CPU's RIP register points to the byte immediately after the displacement
+        // field (i.e. the start of the next instruction). Convert that file offset to a
+        // virtual address using the section table, then add the signed displacement to
+        // get the target symbol's VA.
+        const QWORD nextByteFileOffset = startAddress
+                                       + matchAddr
+                                       + static_cast<QWORD>(tOffset) + 4;
+        const QWORD nextByteVA = fileOffsetToVA(nextByteFileOffset, peInfo);
+        if (nextByteVA == 0)
             return 0;
 
-        return static_cast<DWORD>(resolved);
+        const int64_t resolved = static_cast<int64_t>(nextByteVA)
+                               + static_cast<int64_t>(disp32);
+        if (resolved < 0)
+            return 0;
+
+        return static_cast<QWORD>(resolved);
     }
 
-    return static_cast<DWORD>(extracted);
+    return static_cast<QWORD>(extracted);
 }
 
-DWORD EQGameScanner::findEQStructureOffset(DWORD startAddress, std::size_t blockSize, const PBYTE byteMask, const PCHAR charMask, const QWORD baseEQPointerAddress)
+QWORD EQGameScanner::findEQStructureOffset(QWORD startAddress, std::size_t blockSize, const PBYTE byteMask, const PCHAR charMask, const QWORD baseEQPointerAddress)
 {
-    DWORD nRet = 0;
+    QWORD nRet = 0;
 
     const std::size_t maskLen = strlen(charMask);
     if (maskLen == 0)
@@ -325,7 +428,7 @@ bool EQGameScanner::runPrimaryScan(std::ostringstream &out,
     // Feed pattern-byte count into the temporary debug output.
     g_lastPointerScanDebugInfo.patternBytes = mypattern.size();
 
-    DWORD matchAddr = findEQPointerOffset(static_cast<DWORD>(mystart), kScannerDebugScanWindow,
+    QWORD matchAddr = findEQPointerOffset(mystart, kScannerDebugScanWindow,
                                           (PBYTE)mypattern.c_str(), (PCHAR)mymask.c_str());
 
     out << entry.outputLabel << "=0x" << std::hex << matchAddr;
@@ -361,7 +464,7 @@ bool EQGameScanner::runPrimaryScan(std::ostringstream &out,
     }
     else
     {
-        out << " #Not Found\r\n";
+        out << " # Not Found\r\n";
     }
     return reload;
 }
@@ -378,6 +481,31 @@ bool EQGameScanner::ScanExecutable(HWND hDlg, IniReaderInterface *ir_intf, Netwo
     std::ostringstream findResults;
     std::ostringstream outputStream;
 
+    // Dump PE header info for verification.
+    {
+        PEImageInfo peInfo;
+        outputStream << "[PE Headers]\r\n";
+        if (parsePEHeaders(peInfo))
+        {
+            outputStream << "ImageBase=0x" << std::hex << peInfo.imageBase << "\r\n";
+            for (const auto &s : peInfo.sections)
+            {
+                const QWORD sectionStartVA = fileOffsetToVA(s.pointerToRawData, peInfo);
+                outputStream << "  " << s.name
+                             << "  VA=0x"            << std::hex << s.virtualAddress
+                             << "  FileOffset=0x"    << std::hex << s.pointerToRawData
+                             << "  Size=0x"          << std::hex << s.sizeOfRawData
+                             << "  ComputedVA=0x"    << std::hex << sectionStartVA
+                             << "\r\n";
+            }
+        }
+        else
+        {
+            outputStream << "Failed to parse — not a 64-bit PE?\r\n";
+        }
+        outputStream << "\r\n";
+    }
+
     WIN32_FILE_ATTRIBUTE_DATA FileData = {0};
     if (GetFileAttributesEx(executablePath.c_str(), GetFileExInfoStandard, &FileData))
     {
@@ -392,7 +520,7 @@ bool EQGameScanner::ScanExecutable(HWND hDlg, IniReaderInterface *ir_intf, Netwo
         outputStream << "PatchDate=" << szFileDate << "\r\n\r\n";
         outputStream << "[Port]\r\n";
         UINT ini_port = (UINT)ir_intf->readIntegerEntry("Port", "Port");
-        outputStream << "Port=" << ini_port << "\r\n\r\n";
+        outputStream << "Port=" << std::dec << ini_port << "\r\n\r\n";
     }
 
     outputStream << "[Memory Offsets]\r\n";
@@ -431,7 +559,7 @@ void EQGameScanner::runSecondaryScan(std::ostringstream &out,
     // Feed pattern-byte count into the temporary debug output.
     g_lastPointerScanDebugInfo.patternBytes = mypattern.size();
 
-    QWORD matchAddr = findEQStructureOffset(static_cast<DWORD>(mystart), kScannerDebugScanWindow,
+    QWORD matchAddr = findEQStructureOffset(mystart, kScannerDebugScanWindow,
                                             (PBYTE)mypattern.c_str(), (PCHAR)mymask.c_str(),
                                             baseAddr);
 
@@ -472,7 +600,7 @@ void EQGameScanner::ScanSecondary(HWND hDlg, IniReaderInterface *ir_intf, Networ
         QWORD mystart    = (QWORD)ir_intf->readIntegerEntry("CharInfo", "Start", true);
         string mypattern = ir_intf->readEscapeStrings("CharInfo", "Pattern");
         string mymask    = ir_intf->readStringEntry("CharInfo", "Mask", true);
-        DWORD scanned    = findEQPointerOffset(static_cast<DWORD>(mystart), kScannerDebugScanWindow,
+        QWORD scanned    = findEQPointerOffset(mystart, kScannerDebugScanWindow,
                                                (PBYTE)mypattern.c_str(), (PCHAR)mymask.c_str());
         charInfoBase = (scanned != 0) ? scanned : net_intf->current_offset((int)NetworkServer::OT_self);
     }

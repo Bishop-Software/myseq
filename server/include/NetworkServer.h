@@ -45,7 +45,7 @@ class NetworkServerInterface
   public:
     virtual ~NetworkServerInterface() = default;
 
-    virtual UINT current_offset(int type) = 0;
+    virtual QWORD current_offset(int type) = 0;
 };
 
 class NetworkServer : public NetworkServerInterface
@@ -180,7 +180,7 @@ class NetworkServer : public NetworkServerInterface
 
     std::string getCharName(MemReaderInterface *mr_intf);
 
-    UINT current_offset(int type) override;
+    QWORD current_offset(int type) override;
 
   private:
     // Packet-specific receive handlers — called from processReceivedData.
