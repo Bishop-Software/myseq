@@ -28,11 +28,9 @@ typedef uint64_t *PQWORD;
 
 namespace
 {
-// Temporary diagnostics switch for scanner investigations.
-static const bool kEnableScannerDebugDump = true;
+static const bool kEnableScannerDebugDump = false;
 
-// Temporary widened scan window for pattern-troubleshooting runs.
-static const std::size_t kScannerDebugScanWindow = 0x300000;
+static const std::size_t kScannerDebugScanWindow = 0x20000;
 
 struct PointerScanDebugInfo
 {
@@ -480,31 +478,6 @@ bool EQGameScanner::ScanExecutable(HWND hDlg, IniReaderInterface *ir_intf, Netwo
 
     std::ostringstream findResults;
     std::ostringstream outputStream;
-
-    // Dump PE header info for verification.
-    {
-        PEImageInfo peInfo;
-        outputStream << "[PE Headers]\r\n";
-        if (parsePEHeaders(peInfo))
-        {
-            outputStream << "ImageBase=0x" << std::hex << peInfo.imageBase << "\r\n";
-            for (const auto &s : peInfo.sections)
-            {
-                const QWORD sectionStartVA = fileOffsetToVA(s.pointerToRawData, peInfo);
-                outputStream << "  " << s.name
-                             << "  VA=0x"            << std::hex << s.virtualAddress
-                             << "  FileOffset=0x"    << std::hex << s.pointerToRawData
-                             << "  Size=0x"          << std::hex << s.sizeOfRawData
-                             << "  ComputedVA=0x"    << std::hex << sectionStartVA
-                             << "\r\n";
-            }
-        }
-        else
-        {
-            outputStream << "Failed to parse — not a 64-bit PE?\r\n";
-        }
-        outputStream << "\r\n";
-    }
 
     WIN32_FILE_ATTRIBUTE_DATA FileData = {0};
     if (GetFileAttributesEx(executablePath.c_str(), GetFileExInfoStandard, &FileData))

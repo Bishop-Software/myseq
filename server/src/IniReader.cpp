@@ -148,7 +148,7 @@ void IniReader::openConfigFile(std::string _filename)
 
     cout << "IniReader: Reading Config INI file" << endl;
 
-    cout << "ConfigIniFile: " << filename << endl;
+    cout << "ConfigIniFile: " << configfilename << endl;
 }
 
 std::string IniReader::readStringEntry(std::string section, std::string entry, bool config)

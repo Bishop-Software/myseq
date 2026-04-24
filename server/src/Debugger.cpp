@@ -32,8 +32,7 @@ using namespace std;
 #define DISPLAY_SPAWN_ITEMI(off, member) cout << "    " << spawnParser.ptrNames[spawnParser.off] << " -> " << spawnParser.tempNetBuffer.member << endl
 
 Debugger::Debugger()
-{
-}
+= default;
 
 bool Debugger::setOffset(offset_types ot, QWORD value)
 {
@@ -1144,3 +1143,4 @@ int Debugger::tokenizeDate(std::string input, std::vector<std::string> &tokens)
 
     return (int)tokens.size();
 }
+

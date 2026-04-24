@@ -1392,7 +1392,6 @@ void ReadArgs(int argc, char *argv[])
         arg = argv[1];
 
     app.runtime.debug_mode = (arg == "debug");
-    app.runtime.debug_mode = FALSE;
 
     app.runtime.console_mode = (arg == "console");
 
