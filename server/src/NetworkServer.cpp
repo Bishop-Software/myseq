@@ -23,6 +23,7 @@ using namespace std;
 #define _WINSOCK_DEPRECATED_NO_WARNINGS
 
 #include "NetworkServer.h"
+#include "IServerUiNotifier.h"
 #include <stdlib.h>
 #include <IPHlpApi.h>
 
@@ -80,7 +81,8 @@ void NetworkServer::listIPAddresses()
         if (j > 10)
             break;
     }
-    MessageBox(h_MySEQServer ? h_MySEQServer : nullptr, (LPCSTR)&mybuffer, "MySEQ Open Server: Local IP Addresses", MB_OK | MB_TOPMOST | MB_ICONINFORMATION);
+    if (m_notifier)
+        m_notifier->OnInfo("MySEQ Open Server: Local IP Addresses", mybuffer);
 }
 
 bool NetworkServer::openListenerSocket(bool service)
@@ -89,14 +91,16 @@ bool NetworkServer::openListenerSocket(bool service)
 
     if (WSAStartup(MAKEWORD(1, 1), &wsa) != 0)
     {
-        MessageBox(nullptr, "Error: NetworkServer: Failed to initialize Winsock.", "Failed to initialize Winsock", 0);
+        if (m_notifier)
+            m_notifier->OnError("Failed to initialize Winsock", "Error: NetworkServer: Failed to initialize Winsock.");
         return false;
     }
     // Attempt to get a socket
     sockListener = socket(AF_INET, SOCK_STREAM, 0);
     if (sockListener == INVALID_SOCKET)
     {
-        MessageBox(nullptr, "Error: NetworkServer: Error creating listener socket.", "Failed to create listener socket.", 0);
+        if (m_notifier)
+            m_notifier->OnError("Failed to create listener socket.", "Error: NetworkServer: Error creating listener socket.");
         return false;
     }
 
@@ -117,7 +121,8 @@ bool NetworkServer::openListenerSocket(bool service)
         strm << dec << port;
         str.append(strm.str());
         str.append("\r\nCheck for a suitable port or currently running MySEQ Server.\r\nExiting.");
-        MessageBox(nullptr, str.c_str(), "WindSock Error: Failed binding to port.", MB_OK | MB_TOPMOST | MB_ICONERROR);
+        if (m_notifier)
+            m_notifier->OnError("WindSock Error: Failed binding to port.", str);
         return false;
     }
 
@@ -126,7 +131,8 @@ bool NetworkServer::openListenerSocket(bool service)
     {
         if (listen(sockListener, 10) == SOCKET_ERROR)
         {
-            MessageBox(nullptr, "Error: NetworkServer: Listen request failed.", "Listen request failed", 0);
+            if (m_notifier)
+                m_notifier->OnError("Listen request failed", "Error: NetworkServer: Listen request failed.");
             return false;
         }
     }
@@ -135,7 +141,8 @@ bool NetworkServer::openListenerSocket(bool service)
         // Setup the backlog
         if (listen(sockListener, 10) == SOCKET_ERROR)
         {
-            MessageBox(nullptr, "Error: NetworkServer: Listen request failed.", "Listen request failed", 0);
+            if (m_notifier)
+                m_notifier->OnError("Listen request failed", "Error: NetworkServer: Listen request failed.");
             return false;
         }
         //Switch to Non-Blocking mode
@@ -234,14 +241,12 @@ bool NetworkServer::openListenerSocket(bool service)
             cout << "MySEQServer: Listening on " << inet_ntoa(addr) << ":" << dec << port << endl;
         }
 
-        // Set the port in the gui
-        if (h_MySEQServer != nullptr)
+        if (m_notifier)
         {
-            char buffer[65];
-            _itoa_s(port, buffer, 65, 10);
-            SetDlgItemText(h_MySEQServer, IDC_TEXT_PORT, (LPCSTR)&buffer);
-            // Set the best ip address in the gui
-            SetDlgItemText(h_MySEQServer, IDC_TEXT_PRIMARY, (LPCSTR)&active_address);
+            ServerStatusSnapshot s;
+            s.port = static_cast<int>(port);
+            s.primaryAddress = active_address;
+            m_notifier->OnStatusUpdate(s);
         }
     }
     return true;
@@ -254,16 +259,18 @@ void NetworkServer::openClientSocket()
 
     if (sockClient == INVALID_SOCKET)
     {
-        MessageBox(nullptr, "Error: NetworkServer: Error with connection request.", "Error with connection request", 0);
+        if (m_notifier)
+            m_notifier->OnError("Error with connection request", "Error: NetworkServer: Error with connection request.");
         std::ostringstream strm;
         strm << "Error: NetworkServer: Error with connection request 0x" << dec << WSAGetLastError();
         throw Exception(EXCLEV_ERROR, strm.str());
     }
     zoneName = "StartUp";
-    if (h_MySEQServer)
+    if (m_notifier)
     {
-        SetDlgItemText(h_MySEQServer, IDC_TEXT_ZONE, _T(""));
-        SetDlgItemText(h_MySEQServer, IDC_TEXT_NAME, _T(""));
+        ServerStatusSnapshot s;
+        s.clearZoneAndName = true;
+        m_notifier->OnStatusUpdate(s);
     }
 
     cout << "MySEQServer: New connection from: " << inet_ntoa(psockAddrIn->sin_addr) << endl;}
@@ -334,29 +341,17 @@ void NetworkServer::init(IniReaderInterface *ir_intf)
     port = config.port;
     applyPrimaryOffsets(config.offsets);
 
-    if (h_MySEQServer)
+    if (m_notifier)
     {
-        // Set offsets in GUI
-        TCHAR ot_spawnlist[16];
-        TCHAR ot_self[16];
-        TCHAR ot_target[16];
-        TCHAR ot_zonename[16];
-        TCHAR ot_ground[16];
-        TCHAR ot_world[16];
-        // Put in our offsets in a hex format
-        sprintf_s(ot_spawnlist, "0x%llx", offsets[OT_spawnlist]);
-        sprintf_s(ot_self, "0x%llx", offsets[OT_self]);
-        sprintf_s(ot_target, "0x%llx", offsets[OT_target]);
-        sprintf_s(ot_zonename, "0x%llx", offsets[OT_zonename]);
-        sprintf_s(ot_ground, "0x%llx", offsets[OT_ground]);
-        sprintf_s(ot_world, "0x%llx", offsets[OT_world]);
-        // Update the dialog
-        SetDlgItemText(h_MySEQServer, IDC_TEXT_SPAWNHEADER, ot_spawnlist);
-        SetDlgItemText(h_MySEQServer, IDC_TEXT_CHARINFO, ot_self);
-        SetDlgItemText(h_MySEQServer, IDC_TEXT_TARGETADDR, ot_target);
-        SetDlgItemText(h_MySEQServer, IDC_TEXT_ZONEADDR, ot_zonename);
-        SetDlgItemText(h_MySEQServer, IDC_ITEMSADDR, ot_ground);
-        SetDlgItemText(h_MySEQServer, IDC_TEXT_WORLDADDR, ot_world);
+        char buf[32];
+        ServerStatusSnapshot s;
+        sprintf_s(buf, "0x%llx", offsets[OT_spawnlist]);  s.spawnListAddr = buf;
+        sprintf_s(buf, "0x%llx", offsets[OT_self]);        s.selfAddr      = buf;
+        sprintf_s(buf, "0x%llx", offsets[OT_target]);      s.targetAddr    = buf;
+        sprintf_s(buf, "0x%llx", offsets[OT_zonename]);    s.zoneNameAddr  = buf;
+        sprintf_s(buf, "0x%llx", offsets[OT_ground]);      s.groundAddr    = buf;
+        sprintf_s(buf, "0x%llx", offsets[OT_world]);       s.worldAddr     = buf;
+        m_notifier->OnStatusUpdate(s);
     }
 
     cout << "MySEQServer: Port value and memory offsets read in." << endl;
@@ -446,10 +441,11 @@ bool NetworkServer::processReceivedData(MemReaderInterface *mr_intf)
 void NetworkServer::resetConnectionState()
 {
     zoneName = "StartUp";
-    if (h_MySEQServer)
+    if (m_notifier)
     {
-        SetDlgItemText(h_MySEQServer, IDC_TEXT_ZONE, _T(""));
-        SetDlgItemText(h_MySEQServer, IDC_TEXT_NAME, _T(""));
+        ServerStatusSnapshot s;
+        s.clearZoneAndName = true;
+        m_notifier->OnStatusUpdate(s);
     }
 }
 
@@ -547,20 +543,21 @@ void NetworkServer::handleZone(MemReaderInterface *mr_intf, int & /*numSpawns*/)
     {
         quickInfo = true;
         zoneName = newZoneName;
-        if (h_MySEQServer)
+        if (zoneName != "StartUp")
+            loopCount = 50; // force spawn-count refresh
+        if (m_notifier)
         {
+            ServerStatusSnapshot s;
             if (zoneName != "StartUp")
             {
-                string charName = getCharName(mr_intf);
-                SetDlgItemText(h_MySEQServer, IDC_TEXT_NAME, charName.c_str());
-                SetDlgItemText(h_MySEQServer, IDC_TEXT_ZONE, zoneName.c_str());
-                loopCount = 50; // force spawn-count refresh
+                s.zone = zoneName;
+                s.characterName = getCharName(mr_intf);
             }
             else
             {
-                SetDlgItemText(h_MySEQServer, IDC_TEXT_NAME, _T(""));
-                SetDlgItemText(h_MySEQServer, IDC_TEXT_ZONE, _T(""));
+                s.clearZoneAndName = true;
             }
+            m_notifier->OnStatusUpdate(s);
         }
         spawnParser.packNetBufferStrings(OPT_zone, zoneName, "");
         spawnParser.pushNetBuffer();
@@ -672,15 +669,13 @@ void NetworkServer::handleSpawnList(MemReaderInterface *mr_intf, int &numSpawns)
                 pTemp = 0;
         }
 
-        if (h_MySEQServer)
+        if (m_notifier)
         {
-            char buffer[65];
-            _itoa_s(npcNum, buffer, 65, 10);
-            SetDlgItemText(h_MySEQServer, IDC_TEXT_SPAWNS, (LPCSTR)&buffer);
-            _itoa_s(pcNum, buffer, 65, 10);
-            SetDlgItemText(h_MySEQServer, IDC_TEXT_SPAWNS2, (LPCSTR)&buffer);
-            _itoa_s(corpseNum, buffer, 65, 10);
-            SetDlgItemText(h_MySEQServer, IDC_TEXT_SPAWNS3, (LPCSTR)&buffer);
+            ServerStatusSnapshot s;
+            s.npcCount    = npcNum;
+            s.pcCount     = pcNum;
+            s.corpseCount = corpseNum;
+            m_notifier->OnStatusUpdate(s);
         }
     }
 }
@@ -752,11 +747,14 @@ void NetworkServer::handleGroundItems(MemReaderInterface *mr_intf, int &numItems
             pTemp = 0;
     }
 
-    if (loopCount > 20 && h_MySEQServer)
+    if (loopCount > 20)
     {
-        char buffer[65];
-        _itoa_s(numItems, buffer, 65, 10);
-        SetDlgItemText(h_MySEQServer, IDC_TEXT_ITEMS, (LPCSTR)&buffer);
+        if (m_notifier)
+        {
+            ServerStatusSnapshot s;
+            s.itemCount = numItems;
+            m_notifier->OnStatusUpdate(s);
+        }
         loopCount = 0;
     }
 }

@@ -35,6 +35,9 @@ using namespace std;
 #include <windowsx.h>   // GET_X_LPARAM, GET_Y_LPARAM for WM_CONTEXTMENU
 
 #include "EQGameScanner.h"
+#include "Win32ServerUiNotifier.h"
+#include "LoggingServerUiNotifier.h"
+#include <memory>
 
 // Credits:
 //
@@ -55,6 +58,7 @@ using namespace std;
 #define WM_TRAYICON (WM_USER + 1)
 
 UINT WM_TASKBARCREATED = 0;
+static std::unique_ptr<IServerUiNotifier> s_uiNotifier;
 
 //#define _DEBUG_SERVICE
 
@@ -513,7 +517,10 @@ int APIENTRY _tWinMain(_In_ HINSTANCE hInstance,
     app.netServer.hwnd = h_Main;
 
     if (h_MySEQServer)
-        app.netServer.h_MySEQServer = h_MySEQServer;
+        s_uiNotifier.reset(new Win32ServerUiNotifier(h_MySEQServer));
+    else
+        s_uiNotifier.reset(new LoggingServerUiNotifier(true));
+    app.netServer.setNotifier(s_uiNotifier.get());
 
     if (!app.runtime.debug_mode)
     {

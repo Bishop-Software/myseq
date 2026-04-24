@@ -81,6 +81,7 @@ set(SERVER_HEADERS
     ${SERVER_INCLUDE_DIR}/ITrayController.h
     ${SERVER_INCLUDE_DIR}/Item.h
     ${SERVER_INCLUDE_DIR}/LoggingServerUiNotifier.h
+    ${SERVER_INCLUDE_DIR}/Win32ServerUiNotifier.h
     ${SERVER_INCLUDE_DIR}/MemReader.h
     ${SERVER_INCLUDE_DIR}/NetworkServer.h
     ${SERVER_INCLUDE_DIR}/resource.h

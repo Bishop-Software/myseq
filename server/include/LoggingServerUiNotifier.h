@@ -23,7 +23,7 @@ public:
                 std::cout << "[Zone] " << snapshot.zone << std::endl;
             if (!snapshot.characterName.empty())
                 std::cout << "[Char] " << snapshot.characterName << std::endl;
-            if (snapshot.npcCount > 0 || snapshot.pcCount > 0)
+            if (snapshot.npcCount >= 0 || snapshot.pcCount >= 0)
                 std::cout << "[Counts] NPCs=" << snapshot.npcCount << " PCs=" << snapshot.pcCount << std::endl;
         }
     }

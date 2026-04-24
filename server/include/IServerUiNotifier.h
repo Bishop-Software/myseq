@@ -2,7 +2,9 @@
 
 #include <string>
 
-/// Server status snapshot for UI updates
+/// Server status snapshot for UI updates.
+/// Only populated fields are applied by the notifier; use clearZoneAndName to
+/// explicitly blank those controls rather than leaving them unchanged.
 struct ServerStatusSnapshot
 {
     std::string patchDate;
@@ -10,11 +12,19 @@ struct ServerStatusSnapshot
     std::string zone;
     std::string characterName;
     std::string primaryAddress;
+    bool clearZoneAndName = false; // Explicitly blank zone + name controls
     int port = 0;
-    int npcCount = 0;
-    int pcCount = 0;
-    int corpseCount = 0;
-    int itemCount = 0;
+    int npcCount = -1;     // -1 = not set
+    int pcCount = -1;
+    int corpseCount = -1;
+    int itemCount = -1;
+    // Hex-string offset addresses — empty = not set
+    std::string spawnListAddr;
+    std::string selfAddr;
+    std::string targetAddr;
+    std::string zoneNameAddr;
+    std::string groundAddr;
+    std::string worldAddr;
 };
 
 /// Server connection event for state changes

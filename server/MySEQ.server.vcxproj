@@ -245,6 +245,7 @@
     <ClInclude Include="include\Item.h" />
     <ClInclude Include="include\ITrayController.h" />
     <ClInclude Include="include\LoggingServerUiNotifier.h" />
+    <ClInclude Include="include\Win32ServerUiNotifier.h" />
     <ClInclude Include="include\MemReader.h" />
     <ClInclude Include="include\NetworkServer.h" />
     <ClInclude Include="include\NullServerUiNotifier.h" />

@@ -36,6 +36,8 @@
 
 #include "IniReader.h"
 
+class IServerUiNotifier;
+
 class NetworkServerInterface
 
 {
@@ -100,6 +102,8 @@ class NetworkServer : public NetworkServerInterface
 
     World worldParser;
 
+    IServerUiNotifier* m_notifier = nullptr;
+
   public:
     // Bit flags (in clientRequest) determining what data the client is requesting. See client's Structures.cs.
 
@@ -147,7 +151,9 @@ class NetworkServer : public NetworkServerInterface
 
   public:
     HWND hwnd;
-    HWND h_MySEQServer;
+
+    void setNotifier(IServerUiNotifier* n) { m_notifier = n; }
+
     NetworkServer();
 
     ~NetworkServer() override;
