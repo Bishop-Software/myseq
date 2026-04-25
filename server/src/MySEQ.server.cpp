@@ -1229,27 +1229,32 @@ INT_PTR CALLBACK OffsetDialog(HWND hDlg, UINT message, WPARAM wParam, LPARAM lPa
     case WM_COMMAND:
         switch (LOWORD(wParam))
         {
-        case IDOK:
+        case IDOK: {
             app.scanner.setExe(eqFileName);
-            app.scanner.ScanExecutable(hDlg, &app.iniReader, &app.netServer);
-            //EndDialog(hDlg, IDOK);
+            ScanResult r = app.scanner.ScanExecutable(&app.iniReader, &app.netServer);
+            SetDlgItemText(hDlg, IDC_EDIT2, r.output.c_str());
+            if (r.hasAddressMismatch)
+                EnableWindow(GetDlgItem(hDlg, IDC_BUTTON2), TRUE);
             break;
-        case IDC_BUTTON2:
+        }
+        case IDC_BUTTON2: {
             app.scanner.setExe(eqFileName);
-            if (app.scanner.ScanExecutable(hDlg, &app.iniReader, &app.netServer, true))
+            ScanResult r = app.scanner.ScanExecutable(&app.iniReader, &app.netServer, true);
+            SetDlgItemText(hDlg, IDC_EDIT2, r.output.c_str());
+            if (r.reload)
             {
-                // reload offsets and update patch date in GUI
                 string patchdate = ServerReloadOffsets();
                 if (!patchdate.empty())
                     SetDlgItemText(h_MySEQServer, IDC_TEXT_PATCH, patchdate.c_str());
-                //EndDialog(hDlg, IDC_BUTTON2);
             }
             break;
-        case IDC_BUTTON3:
+        }
+        case IDC_BUTTON3: {
             app.scanner.setExe(eqFileName);
-            app.scanner.ScanSecondary(hDlg, &app.iniReader, &app.netServer);
-            //EndDialog(hDlg, IDOK);
+            std::string output = app.scanner.ScanSecondary(&app.iniReader, &app.netServer);
+            SetDlgItemText(hDlg, IDC_EDIT2, output.c_str());
             break;
+        }
         case IDCANCEL:
             EndDialog(hDlg, IDCANCEL);
             break;
