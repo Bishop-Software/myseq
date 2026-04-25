@@ -55,5 +55,8 @@ public:
 
     /// Called when connection state changes (listening, connected, paused, error, etc.)
     virtual void OnConnectionStateChanged(const ServerConnectionEvent& evt) = 0;
+
+    /// Called to append a timestamped line to the event log
+    virtual void OnLogEvent(const std::string& message) = 0;
 };
 

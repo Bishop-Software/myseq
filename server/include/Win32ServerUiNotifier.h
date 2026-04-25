@@ -107,6 +107,37 @@ public:
             SetDlgItemText(m_hDlg, IDC_TEXT_STATUS, "Paused");
     }
 
+    void OnLogEvent(const std::string& message) override
+    {
+        if (!m_hDlg)
+            return;
+        HWND hEdit = GetDlgItem(m_hDlg, IDC_LOG_EDIT);
+        if (!hEdit)
+            return;
+
+        SYSTEMTIME st;
+        GetLocalTime(&st);
+        char buf[512];
+        _snprintf_s(buf, sizeof(buf), "[%02d:%02d:%02d] %s\r\n",
+                    st.wHour, st.wMinute, st.wSecond, message.c_str());
+
+        // Trim oldest 50 lines once we hit 200 to stay well under the edit control text limit
+        int lineCount = (int)SendMessage(hEdit, EM_GETLINECOUNT, 0, 0);
+        if (lineCount > 200)
+        {
+            LRESULT idx = SendMessage(hEdit, EM_LINEINDEX, 50, 0);
+            if (idx >= 0)
+            {
+                SendMessage(hEdit, EM_SETSEL, 0, idx);
+                SendMessage(hEdit, EM_REPLACESEL, FALSE, (LPARAM)"");
+            }
+        }
+
+        SendMessage(hEdit, EM_SETSEL, (WPARAM)-1, (LPARAM)-1);
+        SendMessage(hEdit, EM_REPLACESEL, FALSE, (LPARAM)buf);
+        SendMessage(hEdit, EM_SCROLLCARET, 0, 0);
+    }
+
 private:
     HWND m_hDlg;
 };

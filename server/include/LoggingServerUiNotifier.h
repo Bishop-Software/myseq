@@ -59,6 +59,12 @@ public:
         }
     }
 
+    void OnLogEvent(const std::string& message) override
+    {
+        if (m_logToStdout)
+            std::cout << "[LOG] " << message << std::endl;
+    }
+
 private:
     bool m_logToStdout;
 };

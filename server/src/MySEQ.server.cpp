@@ -540,6 +540,8 @@ int APIENTRY _tWinMain(_In_ HINSTANCE hInstance,
             SetDlgItemText(h_MySEQServer, IDC_TEXT_ZONE, "");
             SetDlgItemText(h_MySEQServer, IDC_TEXT_NAME, "");
         }
+        if (s_uiNotifier)
+            s_uiNotifier->OnLogEvent("Server started");
 
         if (app.iniReader.GetStartMinimized())
         {
@@ -812,6 +814,8 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
         case FD_CLOSE: //Lost connection
             MessageBeep(MB_ICONERROR);
             app.serverLogic.onClientDisconnected();
+            if (s_uiNotifier)
+                s_uiNotifier->OnLogEvent("Client disconnected");
             if (h_MySEQServer)
             {
                 SetDlgItemText(h_MySEQServer, IDC_TEXT_STATUS, "Listening");
@@ -840,6 +844,13 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
         {
             MessageBeep(MB_OK);
             app.serverLogic.onClientAccepted();
+            if (s_uiNotifier)
+            {
+                if (app.runtime.server_status == 2)
+                    s_uiNotifier->OnLogEvent("Client connected - EQ attached");
+                else
+                    s_uiNotifier->OnLogEvent("Client connected");
+            }
             if (h_MySEQServer)
             {
                 SetDlgItemText(h_MySEQServer, IDC_TEXT_STATUS,
@@ -851,6 +862,8 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
         case 658833440: // Connection crashed
         {
             app.serverLogic.onClientDisconnected();
+            if (s_uiNotifier)
+                s_uiNotifier->OnLogEvent("Client disconnected (connection reset)");
             if (h_MySEQServer)
             {
                 SetDlgItemText(h_MySEQServer, IDC_TEXT_STATUS, "Listening");
@@ -1068,6 +1081,8 @@ INT_PTR CALLBACK ServerDialog(HWND hDlg, UINT message, WPARAM wParam, LPARAM lPa
             string patchdate = ServerReloadOffsets();
             if (!patchdate.empty())
                 SetDlgItemText(h_MySEQServer, IDC_TEXT_PATCH, patchdate.c_str());
+            if (s_uiNotifier)
+                s_uiNotifier->OnLogEvent("Offsets reloaded");
         }
         if (LOWORD(wParam) == IDC_BUTTON3)
         {
@@ -1165,6 +1180,58 @@ INT_PTR CALLBACK ServerDialog(HWND hDlg, UINT message, WPARAM wParam, LPARAM lPa
     return (INT_PTR)FALSE;
 }
 
+// ---------------------------------------------------------------------------
+// Async scan support for OffsetDialog
+// ---------------------------------------------------------------------------
+
+static constexpr UINT WM_SCAN_COMPLETE = WM_USER + 2;
+
+namespace {
+struct ScanAsyncResult {
+    ScanResult primary;
+    string     secondary;
+    bool writeOut    = false;
+    bool isSecondary = false;
+};
+
+struct ScanThreadParams {
+    HWND                   hDlg;
+    EQGameScanner         *scanner;
+    IniReaderInterface    *iniReader;
+    NetworkServerInterface *netServer;
+    bool writeOut;
+    bool isSecondary;
+};
+} // namespace
+
+static void __cdecl ScanThreadProc(void *arg)
+{
+    auto *p = static_cast<ScanThreadParams *>(arg);
+    auto *r = new ScanAsyncResult();
+    r->writeOut    = p->writeOut;
+    r->isSecondary = p->isSecondary;
+    if (p->isSecondary)
+        r->secondary = p->scanner->ScanSecondary(p->iniReader, p->netServer);
+    else
+        r->primary = p->scanner->ScanExecutable(p->iniReader, p->netServer, p->writeOut);
+    PostMessage(p->hDlg, WM_SCAN_COMPLETE, 0, reinterpret_cast<LPARAM>(r));
+    delete p;
+    _endthread();
+}
+
+static void BeginScan(HWND hDlg, EQGameScanner *scanner, IniReaderInterface *ini,
+                      NetworkServerInterface *net, bool writeOut, bool isSecondary)
+{
+    SetDlgItemText(hDlg, IDC_EDIT2, "Scanning...");
+    EnableWindow(GetDlgItem(hDlg, IDOK),        FALSE);
+    EnableWindow(GetDlgItem(hDlg, IDC_BUTTON1), FALSE);
+    EnableWindow(GetDlgItem(hDlg, IDC_BUTTON2), FALSE);
+    EnableWindow(GetDlgItem(hDlg, IDC_BUTTON3), FALSE);
+    EnableWindow(GetDlgItem(hDlg, IDCANCEL),    FALSE);
+    auto *p = new ScanThreadParams{hDlg, scanner, ini, net, writeOut, isSecondary};
+    _beginthread(ScanThreadProc, 0, p);
+}
+
 INT_PTR CALLBACK OffsetDialog(HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam)
 {
     MySEQServerAppContext &app = g_appContext;
@@ -1237,28 +1304,17 @@ INT_PTR CALLBACK OffsetDialog(HWND hDlg, UINT message, WPARAM wParam, LPARAM lPa
         {
         case IDOK: {
             app.scanner.setExe(eqFileName);
-            ScanResult r = app.scanner.ScanExecutable(&app.iniReader, &app.netServer);
-            SetDlgItemText(hDlg, IDC_EDIT2, r.output.c_str());
-            if (r.hasAddressMismatch)
-                EnableWindow(GetDlgItem(hDlg, IDC_BUTTON2), TRUE);
+            BeginScan(hDlg, &app.scanner, &app.iniReader, &app.netServer, false, false);
             break;
         }
         case IDC_BUTTON2: {
             app.scanner.setExe(eqFileName);
-            ScanResult r = app.scanner.ScanExecutable(&app.iniReader, &app.netServer, true);
-            SetDlgItemText(hDlg, IDC_EDIT2, r.output.c_str());
-            if (r.reload)
-            {
-                string patchdate = ServerReloadOffsets();
-                if (!patchdate.empty())
-                    SetDlgItemText(h_MySEQServer, IDC_TEXT_PATCH, patchdate.c_str());
-            }
+            BeginScan(hDlg, &app.scanner, &app.iniReader, &app.netServer, true, false);
             break;
         }
         case IDC_BUTTON3: {
             app.scanner.setExe(eqFileName);
-            std::string output = app.scanner.ScanSecondary(&app.iniReader, &app.netServer);
-            SetDlgItemText(hDlg, IDC_EDIT2, output.c_str());
+            BeginScan(hDlg, &app.scanner, &app.iniReader, &app.netServer, false, true);
             break;
         }
         case IDCANCEL:
@@ -1386,6 +1442,34 @@ INT_PTR CALLBACK OffsetDialog(HWND hDlg, UINT message, WPARAM wParam, LPARAM lPa
             break;
         }
         break;
+    case WM_SCAN_COMPLETE: {
+        auto *r = reinterpret_cast<ScanAsyncResult *>(lParam);
+        EnableWindow(GetDlgItem(hDlg, IDOK),        TRUE);
+        EnableWindow(GetDlgItem(hDlg, IDC_BUTTON1), TRUE);
+        EnableWindow(GetDlgItem(hDlg, IDC_BUTTON3), TRUE);
+        EnableWindow(GetDlgItem(hDlg, IDCANCEL),    TRUE);
+        if (r->isSecondary) {
+            SetDlgItemText(hDlg, IDC_EDIT2, r->secondary.c_str());
+            if (s_uiNotifier)
+                s_uiNotifier->OnLogEvent("Secondary scan complete");
+        } else {
+            SetDlgItemText(hDlg, IDC_EDIT2, r->primary.output.c_str());
+            if (r->primary.hasAddressMismatch)
+                EnableWindow(GetDlgItem(hDlg, IDC_BUTTON2), TRUE);
+            if (r->writeOut && r->primary.reload) {
+                string patchdate = ServerReloadOffsets();
+                if (!patchdate.empty())
+                    SetDlgItemText(h_MySEQServer, IDC_TEXT_PATCH, patchdate.c_str());
+                if (s_uiNotifier)
+                    s_uiNotifier->OnLogEvent("Scan complete — offsets written");
+            } else {
+                if (s_uiNotifier)
+                    s_uiNotifier->OnLogEvent("Primary scan complete");
+            }
+        }
+        delete r;
+        return (INT_PTR)TRUE;
+    }
     default:
         return FALSE;
     }
