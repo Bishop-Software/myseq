@@ -69,7 +69,7 @@ class EQGameScanner
     std::string ScanSecondary(IniReaderInterface *ir_intf, NetworkServerInterface *net_intf);
 
   private:
-    bool compareData(const uint8_t *data, PBYTE byteMask, PCHAR charMask);
+    static bool compareData(const uint8_t *data, PBYTE byteMask, PCHAR charMask);
 
     // Descriptor for a primary (pointer) scan entry
     struct PrimaryPatternEntry
