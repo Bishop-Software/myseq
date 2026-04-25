@@ -23,7 +23,20 @@
 #include <cstdlib>
 #include <string>
 
-using namespace std;
+using std::string;
+using std::vector;
+using std::stringstream;
+using std::cout;
+using std::cin;
+using std::endl;
+using std::getline;
+using std::hex;
+using std::dec;
+using std::setfill;
+using std::setw;
+using std::right;
+using std::to_string;
+using std::transform;
 
 #define TO_LOWER(str) (transform(str.begin(), str.end(), str.begin(), (int (*)(int))tolower))
 

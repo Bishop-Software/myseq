@@ -6,10 +6,7 @@ if(NOT WIN32)
     message(FATAL_ERROR "MySEQ server is a Windows-only project.")
 endif()
 
-# Note: Using C++14 (not C++17) because C++17's std::byte conflicts with Windows SDK's byte typedef.
-# This conflict would cause error C2872 (ambiguous symbol) when including Windows headers.
-# The ServerSessionRunner abstraction only requires C++14 features (enums, classes, std::string).
-set(CMAKE_CXX_STANDARD 14)
+set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 

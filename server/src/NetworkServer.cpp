@@ -19,13 +19,18 @@
 
 #include "StdAfx.h"
 
-using namespace std;
 #define _WINSOCK_DEPRECATED_NO_WARNINGS
 
 #include "NetworkServer.h"
 #include "IServerUiNotifier.h"
 #include <stdlib.h>
 #include <IPHlpApi.h>
+
+using std::string;
+using std::cout;
+using std::endl;
+using std::hex;
+using std::dec;
 
 NetworkServer::NetworkServer()
 {

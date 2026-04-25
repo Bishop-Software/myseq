@@ -20,8 +20,6 @@
 
 #include "stdafx.h"
 
-using namespace std;
-
 #include "MySEQ.server.h"
 
 #include <WinSvc.h>
@@ -38,6 +36,11 @@ using namespace std;
 #include "Win32ServerUiNotifier.h"
 #include "LoggingServerUiNotifier.h"
 #include <memory>
+
+using std::string;
+using std::cout;
+using std::endl;
+using std::ios;
 
 // Credits:
 //
@@ -590,7 +593,7 @@ int APIENTRY _tWinMain(_In_ HINSTANCE hInstance,
         }
     }
 
-    return (int)msg.wParam;
+    return 0;
 }
 
 //
@@ -1013,10 +1016,11 @@ INT_PTR CALLBACK ServerDialog(HWND hDlg, UINT message, WPARAM wParam, LPARAM lPa
     case WM_COMMAND:
         if (LOWORD(wParam) == IDCLOSE || LOWORD(wParam) == IDCANCEL)
         {
-            EndDialog(hDlg, LOWORD(wParam));
             app.runtime.running = false;
+            EndDialog(hDlg, LOWORD(wParam));
             FreeConsole();
-            return (INT_PTR)FALSE;
+            PostQuitMessage(0);
+            return (INT_PTR)TRUE;
         }
         if (LOWORD(wParam) == IDC_BUTTON1)
         {
@@ -1171,51 +1175,53 @@ INT_PTR CALLBACK OffsetDialog(HWND hDlg, UINT message, WPARAM wParam, LPARAM lPa
         // attempt to set initial eqgame.exe values
         if (eqFileName[0] == _T('\0'))
         {
-            TCHAR basePath[_MAX_PATH];
             TCHAR szChkFile[_MAX_PATH];
             TCHAR szPath[_MAX_PATH];
-            if (SUCCEEDED(SHGetFolderPath(nullptr, CSIDL_PROGRAM_FILES, nullptr, 0, basePath)))
+
+            // Helper lambda: set eqFileName if szChkFile exists on disk.
+            auto tryPath = [&](const char *dir, const char *suffix) -> bool {
+                strcpy_s(szPath, dir);
+                strcat_s(szPath, suffix);
+                strcpy_s(szChkFile, szPath);
+                strcat_s(szChkFile, "\\eqgame.exe");
+                if (_access(szChkFile, 0) == 0)
+                {
+                    strcpy_s(eqFileName, szChkFile);
+                    return true;
+                }
+                return false;
+            };
+
+            // 1. Steam: read install path from registry (can be on any drive).
+            HKEY hKey = nullptr;
+            if (RegOpenKeyExA(HKEY_CURRENT_USER, "Software\\Valve\\Steam", 0, KEY_READ, &hKey) == ERROR_SUCCESS ||
+                RegOpenKeyExA(HKEY_LOCAL_MACHINE, "SOFTWARE\\WOW6432Node\\Valve\\Steam", 0, KEY_READ, &hKey) == ERROR_SUCCESS)
             {
-                strcpy_s(szPath, basePath);
-                strcat_s(szPath, "\\sony\\everquest");
-                if (_access(szPath, 0) == 0)
+                char steamPath[_MAX_PATH] = {};
+                DWORD len = sizeof(steamPath);
+                if (RegQueryValueExA(hKey, "SteamPath", nullptr, nullptr, (LPBYTE)steamPath, &len) == ERROR_SUCCESS ||
+                    RegQueryValueExA(hKey, "InstallPath", nullptr, nullptr, (LPBYTE)steamPath, &len) == ERROR_SUCCESS)
                 {
-                    strcpy_s(szChkFile, szPath);
-                    strcat_s(szChkFile, "\\eqgame.exe");
-                    if (_access(szPath, 0) == 0)
-                    {
-                        strcpy_s(eqFileName, szChkFile);
-                    }
+                    // Normalize forward slashes to backslashes.
+                    for (char *p = steamPath; *p; ++p)
+                        if (*p == '/') *p = '\\';
+                    tryPath(steamPath, "\\steamapps\\common\\Everquest F2P") ||
+                    tryPath(steamPath, "\\steamapps\\common\\EverQuest");
                 }
-                if (eqFileName[0] == _T('\0'))
+                RegCloseKey(hKey);
+            }
+
+            // 2. Legacy SOE / Daybreak install paths under Program Files.
+            if (eqFileName[0] == _T('\0'))
+            {
+                TCHAR basePath[_MAX_PATH];
+                if (SUCCEEDED(SHGetFolderPath(nullptr, CSIDL_PROGRAM_FILES, nullptr, 0, basePath)))
                 {
-                    // attempt 2
-                    strcpy_s(szPath, basePath);
-                    strcat_s(szPath, "\\soe\\everquest");
-                    if (_access(szPath, 0) == 0)
-                    {
-                        strcpy_s(szChkFile, szPath);
-                        strcat_s(szChkFile, "\\eqgame.exe");
-                        if (_access(szPath, 0) == 0)
-                        {
-                            strcpy_s(eqFileName, szChkFile);
-                        }
-                    }
-                }
-                if (eqFileName[0] == _T('\0'))
-                {
-                    // attempt 2
-                    strcpy_s(szPath, basePath);
-                    strcat_s(szPath, "\\everquest");
-                    if (_access(szPath, 0) == 0)
-                    {
-                        strcpy_s(szChkFile, szPath);
-                        strcat_s(szChkFile, "\\eqgame.exe");
-                        if (_access(szPath, 0) == 0)
-                        {
-                            strcpy_s(eqFileName, szChkFile);
-                        }
-                    }
+                    tryPath(basePath, "\\Sony Online Entertainment\\Installed Games\\EverQuest") ||
+                    tryPath(basePath, "\\sony\\everquest") ||
+                    tryPath(basePath, "\\soe\\everquest") ||
+                    tryPath(basePath, "\\Daybreak Game Company\\Installed Games\\EverQuest") ||
+                    tryPath(basePath, "\\everquest");
                 }
             }
         }

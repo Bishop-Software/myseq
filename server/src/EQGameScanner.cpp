@@ -17,12 +17,13 @@
  */
 #include "stdafx.h"
 
-using namespace std;
 #include <fstream>
 #include <vector>
 #include <cstdint>
 #include "EQGameScanner.h"
 #include "minwindef.h"
+
+using std::string;
 
 typedef uint64_t *PQWORD;
 

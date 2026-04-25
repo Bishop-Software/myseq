@@ -12,4 +12,4 @@ MySEQ.VC.db
 client/bin/
 server/x64
 x64/Release/*.exe
-
+CLAUDE.md

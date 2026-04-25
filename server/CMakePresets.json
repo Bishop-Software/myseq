@@ -14,7 +14,7 @@
       "generator": "Visual Studio 17 2022",
       "architecture": "x64",
       "cacheVariables": {
-        "CMAKE_CXX_STANDARD": "14"
+        "CMAKE_CXX_STANDARD": "17"
       },
       "condition": {
         "type": "equals",

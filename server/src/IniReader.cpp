@@ -26,7 +26,10 @@
 
 #include <limits>
 
-using namespace std;
+using std::string;
+using std::vector;
+using std::cout;
+using std::endl;
 
 // Macro to assist in decoding escape sequence
 #define IS_HEX_CHAR(st) ((st >= _T('0')) && (st <= _T('9'))) || ((st >= _T('a')) && (st <= _T('f'))) || ((st >= _T('A')) && (st <= _T('F')))

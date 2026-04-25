@@ -20,11 +20,15 @@
 
 #include "StdAfx.h"
 
-using namespace std;
-
 #include "MemReader.h"
 
 #include <Psapi.h>
+
+using std::string;
+using std::cout;
+using std::endl;
+using std::hex;
+using std::dec;
 
 // Runtime debug macros
 
