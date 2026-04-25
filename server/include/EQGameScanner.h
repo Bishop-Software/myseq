@@ -45,6 +45,14 @@ struct PEImageInfo
     std::vector<PESectionInfo> sections;
 };
 
+/// Results returned by ScanExecutable — caller owns all UI updates.
+struct ScanResult
+{
+    bool        reload             = false; // ini was written; caller should reload
+    bool        hasAddressMismatch = false; // scanner found new addresses; enable write button
+    std::string output;                     // text to display in the results control
+};
+
 class EQGameScanner
 {
   public:
@@ -57,8 +65,8 @@ class EQGameScanner
     bool parsePEHeaders(PEImageInfo &out) const;
     QWORD findEQPointerOffset(QWORD startAddress, std::size_t blockSize, const PBYTE byteMask, const PCHAR charMask);
     QWORD findEQStructureOffset(QWORD startAddress, std::size_t blockSize, const PBYTE byteMask, const PCHAR charMask, const QWORD baseEQPointerAddress);
-    bool ScanExecutable(HWND hDlg, IniReaderInterface *ir_intf, NetworkServerInterface *net_intf, bool write_out = false);
-    void ScanSecondary(HWND hDlg, IniReaderInterface *ir_intf, NetworkServerInterface *net_intf);
+    ScanResult  ScanExecutable(IniReaderInterface *ir_intf, NetworkServerInterface *net_intf, bool write_out = false);
+    std::string ScanSecondary(IniReaderInterface *ir_intf, NetworkServerInterface *net_intf);
 
   private:
     bool compareData(const uint8_t *data, PBYTE byteMask, PCHAR charMask);
@@ -80,9 +88,9 @@ class EQGameScanner
     };
 
     bool runPrimaryScan(std::ostringstream &out, IniReaderInterface *ir_intf,
-                        NetworkServerInterface *net_intf, HWND hDlg,
+                        NetworkServerInterface *net_intf,
                         const PrimaryPatternEntry &entry, bool write_out,
-                        bool &reload);
+                        bool &reload, bool &hasMismatch);
 
     void runSecondaryScan(std::ostringstream &out, IniReaderInterface *ir_intf,
                           const SecondaryPatternEntry &entry, QWORD baseAddr);

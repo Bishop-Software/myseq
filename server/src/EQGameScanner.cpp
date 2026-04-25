@@ -414,16 +414,15 @@ bool EQGameScanner::compareData(const uint8_t *data, PBYTE byteMask, PCHAR charM
 bool EQGameScanner::runPrimaryScan(std::ostringstream &out,
                                    IniReaderInterface *ir_intf,
                                    NetworkServerInterface *net_intf,
-                                   HWND hDlg,
                                    const PrimaryPatternEntry &entry,
                                    bool write_out,
-                                   bool &reload)
+                                   bool &reload,
+                                   bool &hasMismatch)
 {
     QWORD mystart   = (QWORD)ir_intf->readIntegerEntry(entry.iniSection, "Start", true);
     string mypattern = ir_intf->readEscapeStrings(entry.iniSection, "Pattern");
     string mymask    = ir_intf->readStringEntry(entry.iniSection, "Mask", true);
 
-    // Feed pattern-byte count into the temporary debug output.
     g_lastPointerScanDebugInfo.patternBytes = mypattern.size();
 
     QWORD matchAddr = findEQPointerOffset(mystart, kScannerDebugScanWindow,
@@ -444,7 +443,7 @@ bool EQGameScanner::runPrimaryScan(std::ostringstream &out,
             std::stringstream strm;
             strm << std::hex << matchAddr;
             strout.append(strm.str());
-                if (ir_intf->writeStringEntry("Memory Offsets", entry.iniWriteKey, strout))
+            if (ir_intf->writeStringEntry("Memory Offsets", entry.iniWriteKey, strout))
             {
                 reload = true;
                 out << " # Written to ini file\r\n";
@@ -457,7 +456,7 @@ bool EQGameScanner::runPrimaryScan(std::ostringstream &out,
         else
         {
             out << " # Does not match ini file.\r\n";
-            EnableWindow(GetDlgItem(hDlg, IDC_BUTTON2), TRUE);
+            hasMismatch = true;
         }
     }
     else
@@ -467,17 +466,17 @@ bool EQGameScanner::runPrimaryScan(std::ostringstream &out,
     return reload;
 }
 
-bool EQGameScanner::ScanExecutable(HWND hDlg, IniReaderInterface *ir_intf, NetworkServerInterface *net_intf, bool write_out)
+ScanResult EQGameScanner::ScanExecutable(IniReaderInterface *ir_intf, NetworkServerInterface *net_intf, bool write_out)
 {
+    ScanResult result;
+
     if (!executableExists())
     {
-        SetDlgItemText(hDlg, IDC_EDIT2, "Error: Could not locate the specified executable file.");
-        return false;
+        result.output = "Error: Could not locate the specified executable file.";
+        return result;
     }
-    bool reload = false;
 
-    std::ostringstream findResults;
-    std::ostringstream outputStream;
+    std::ostringstream out;
 
     WIN32_FILE_ATTRIBUTE_DATA FileData = {0};
     if (GetFileAttributesEx(executablePath.c_str(), GetFileExInfoStandard, &FileData))
@@ -489,16 +488,15 @@ bool EQGameScanner::ScanExecutable(HWND hDlg, IniReaderInterface *ir_intf, Netwo
         GetDateFormat(LOCALE_USER_DEFAULT, DATE_SHORTDATE, &st, nullptr, szFileDate, 255);
         if (write_out)
             ir_intf->writeStringEntry("File Info", "PatchDate", szFileDate);
-        outputStream << "[File Info]\r\n";
-        outputStream << "PatchDate=" << szFileDate << "\r\n\r\n";
-        outputStream << "[Port]\r\n";
+        out << "[File Info]\r\n";
+        out << "PatchDate=" << szFileDate << "\r\n\r\n";
+        out << "[Port]\r\n";
         UINT ini_port = (UINT)ir_intf->readIntegerEntry("Port", "Port");
-        outputStream << "Port=" << std::dec << ini_port << "\r\n\r\n";
+        out << "Port=" << std::dec << ini_port << "\r\n\r\n";
     }
 
-    outputStream << "[Memory Offsets]\r\n";
+    out << "[Memory Offsets]\r\n";
 
-    // Table of all primary pointer scans
     static const PrimaryPatternEntry kPrimaryScans[] = {
         { "ZoneAddr",       "ZoneAddr",       "ZoneAddr",       (int)NetworkServer::OT_zonename  },
         { "SpawnHeaderAddr","SpawnHeaderAddr", "SpawnHeaderAddr",(int)NetworkServer::OT_spawnlist },
@@ -509,12 +507,10 @@ bool EQGameScanner::ScanExecutable(HWND hDlg, IniReaderInterface *ir_intf, Netwo
     };
 
     for (const auto &entry : kPrimaryScans)
-        runPrimaryScan(outputStream, ir_intf, net_intf, hDlg, entry, write_out, reload);
+        runPrimaryScan(out, ir_intf, net_intf, entry, write_out, result.reload, result.hasAddressMismatch);
 
-    std::string v = findResults.str() + outputStream.str();
-    SetDlgItemText(hDlg, IDC_EDIT2, v.c_str());
-
-    return reload;
+    result.output = out.str();
+    return result;
 }
 
 // ---------------------------------------------------------------------------
@@ -543,16 +539,12 @@ void EQGameScanner::runSecondaryScan(std::ostringstream &out,
     out << "\r\n";
 }
 
-void EQGameScanner::ScanSecondary(HWND hDlg, IniReaderInterface *ir_intf, NetworkServerInterface *net_intf)
+std::string EQGameScanner::ScanSecondary(IniReaderInterface *ir_intf, NetworkServerInterface *net_intf)
 {
     if (!executableExists())
-    {
-        SetDlgItemText(hDlg, IDC_EDIT2, "Error: Could not locate the specified executable file.");
-        return;
-    }
+        return "Error: Could not locate the specified executable file.";
 
-    std::ostringstream findResults;
-    std::ostringstream outputStream;
+    std::ostringstream out;
 
     WIN32_FILE_ATTRIBUTE_DATA FileData = {0};
     if (GetFileAttributesEx(executablePath.c_str(), GetFileExInfoStandard, &FileData))
@@ -563,8 +555,8 @@ void EQGameScanner::ScanSecondary(HWND hDlg, IniReaderInterface *ir_intf, Networ
         FileTimeToSystemTime(&ftLastMod, &st);
         GetDateFormat(LOCALE_USER_DEFAULT, DATE_SHORTDATE, &st, nullptr, szFileDate, 255);
         string::size_type index = executablePath.find_last_of("\\/");
-        string myfilename = executablePath.substr(index + 1, executablePath.size()).c_str();
-        findResults << myfilename.c_str() << " Modified=" << szFileDate << "\r\n";
+        string myfilename = executablePath.substr(index + 1, executablePath.size());
+        out << myfilename << " Modified=" << szFileDate << "\r\n\r\n";
     }
 
     // Resolve base CharInfo address: prefer live pattern scan, fall back to ini.
@@ -579,9 +571,8 @@ void EQGameScanner::ScanSecondary(HWND hDlg, IniReaderInterface *ir_intf, Networ
     }
     EQPrimaryOffsets::CharInfo = charInfoBase;
 
-    outputStream << "SpawnInfo Offsets\r\n";
+    out << "SpawnInfo Offsets\r\n";
 
-    // Table of all secondary structure-offset scans
     static const SecondaryPatternEntry kSecondaryScans[] = {
         { "SpawnInfoNextOffset",     "NextOffset"    },
         { "SpawnInfoPrevOffset",     "PrevOffset"    },
@@ -604,10 +595,8 @@ void EQGameScanner::ScanSecondary(HWND hDlg, IniReaderInterface *ir_intf, Networ
     };
 
     for (const auto &entry : kSecondaryScans)
-        runSecondaryScan(outputStream, ir_intf, entry, charInfoBase);
+        runSecondaryScan(out, ir_intf, entry, charInfoBase);
 
-    findResults << "\r\n";
-    std::string v = findResults.str() + outputStream.str();
-    SetDlgItemText(hDlg, IDC_EDIT2, v.c_str());
+    return out.str();
 }
 

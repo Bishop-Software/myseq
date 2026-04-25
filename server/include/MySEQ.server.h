@@ -22,17 +22,11 @@
 #pragma once
 
 #include "Common.h"
-
 #include "IniReader.h"
-
 #include "MemReader.h"
-
 #include "NetworkServer.h"
-
 #include "EQGameScanner.h"
-
 #include "Debugger.h"
-
 #include "ServerLogic.h"
 #include "IServerUiNotifier.h"
 

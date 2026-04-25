@@ -21,7 +21,6 @@
 #pragma once
 
 #include "Common.h"
-
 #include "IniReader.h"
 
 #include <tlhelp32.h>
