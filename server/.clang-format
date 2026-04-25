@@ -4,5 +4,5 @@ TabWidth: 4
 UseTab: Never
 ColumnLimit: 0
 SortIncludes: false
-ReflowComments: false
+ReflowComments: Always
 

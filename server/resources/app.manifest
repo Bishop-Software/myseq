@@ -9,6 +9,14 @@
 
   <description>MySEQ Server</description>
 
+  <trustInfo xmlns="urn:schemas-microsoft-com:asm.v2">
+    <security>
+      <requestedPrivileges xmlns="urn:schemas-microsoft-com:asm.v3">
+        <requestedExecutionLevel level="requireAdministrator" uiAccess="false" />
+      </requestedPrivileges>
+    </security>
+  </trustInfo>
+
   <!-- Enable Visual Styles (Common Controls v6) for modern button/groupbox rendering -->
   <dependency>
     <dependentAssembly>

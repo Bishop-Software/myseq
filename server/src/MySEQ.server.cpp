@@ -1345,7 +1345,7 @@ INT_PTR CALLBACK OffsetDialog(HWND hDlg, UINT message, WPARAM wParam, LPARAM lPa
                 if (SUCCEEDED(SHGetFolderPath(nullptr, CSIDL_PROGRAM_FILES, nullptr, 0, basePath)))
                 {
                     strcpy_s(eqFilePath, basePath);
-                    strcat_s(eqFilePath, "\\Sony Online Entertainment\\Installed Games\\EverQuest");
+                    strcat_s(eqFilePath, R"(\Sony Online Entertainment\Installed Games\EverQuest)");
                     if (_access(eqFilePath, 0) == 0)
                     {
                         ofn.lpstrInitialDir = eqFilePath;
